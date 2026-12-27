@@ -100,8 +100,7 @@ const Map<String, String> appStringsEn = {
       'Checking whether the QQ Bot plugin is installed...',
   'messagePlatformDetailQqbotPluginUnchecked':
       'QQ Bot plugin status has not been checked.',
-  'messagePlatformDetailQqbotPluginMissing':
-      'QQ Bot plugin is not installed.',
+  'messagePlatformDetailQqbotPluginMissing': 'QQ Bot plugin is not installed.',
   'messagePlatformDetailQqbotPluginInstalling':
       'Installing the QQ Bot plugin automatically...',
   'messagePlatformDetailQqbotPluginReady':
@@ -324,6 +323,9 @@ const Map<String, String> appStringsEn = {
   'openClawChannelHistorical': 'Historical',
   'openClawVersionRecommended': 'Recommended',
   'openClawVersionLatest': 'Latest',
+  'openClawVersionUnverified': 'Unverified',
+  'openClawVersionUnverifiedWarning':
+      'This version has not been verified with this app. Newer releases (especially after 2026.8) may change config schemas or lock behavior and may fail to start under proot. Prefer verified versions and back up your data first.',
   'openClawNodeRuntimeUnsupported':
       'No validated Node.js runtime on this device satisfies this release\'s engines requirement, so it cannot be installed.',
   'gatewayLatestVersionLabel': 'Latest Release',
@@ -889,6 +891,20 @@ const Map<String, String> appStringsEn = {
   'settingsNpmCacheClear': 'Clear npm cache now',
   'settingsNpmCacheCleared': 'npm cache cleared',
   'settingsNpmCacheClearFailed': 'Failed to clear npm cache',
+  'settingsRepairStateLockTitle': 'Repair state lock',
+  'settingsRepairStateLockSubtitle':
+      'Stop leftover Gateway / sqlite-maintenance processes and clear a stuck OpenClaw state lock',
+  'stateLockRepairConfirmTitle': 'Repair OpenClaw state lock?',
+  'stateLockRepairConfirmBody':
+      'This stops the Gateway and leftover maintenance processes, then uses OpenClaw recover-lock to clear a stuck state lock. Configuration, sessions, and workspace data are not deleted.',
+  'stateLockRepairConfirmAction': 'Repair',
+  'stateLockRepairRunning': 'Repairing state lock...',
+  'stateLockRepairSucceeded':
+      'State lock repaired. You can start the Gateway again.',
+  'stateLockRepairNothing': 'No leftover Gateway state lock was found.',
+  'stateLockRepairUnsupported':
+      'Leftover processes were stopped; this OpenClaw version does not support recover-lock.',
+  'stateLockRepairFailed': 'Failed to repair state lock: {error}',
   'settingsGeneral': 'General',
   'settingsAutoStart': 'Auto-start gateway',
   'settingsAutoStartSubtitle': 'Start the gateway when the app opens',

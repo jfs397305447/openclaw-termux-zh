@@ -6,10 +6,10 @@ void main() {
   const service = RuntimeCompatibilityService();
   final manifest = RuntimeManifest.fromJson({
     'schemaVersion': 1,
-    'runtimeRevision': 1,
+    'runtimeRevision': 2,
     'architecture': 'arm64-v8a',
     'ubuntuVersion': '24.04.3',
-    'nodeVersion': '24.18.1',
+    'nodeVersion': '24.24.0',
     'openclawVersion': '2026.3.23',
     'archive': 'runtime.tar.gz',
     'archiveSha256': 'a' * 64,

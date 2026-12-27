@@ -346,9 +346,14 @@ void main() {
     test('armv7 catalog blocks latest when no validated Node runtime matches',
         () {
       final catalog = OpenClawVersionService.buildReleaseCatalog(
-        availableReleases: const [],
+        availableReleases: const [
+          OpenClawReleaseInfo(
+            version: '2026.7.1',
+            nodeRequirement: '>=22.22.3 <23 || >=24.15.0 <25 || >=25.9.0',
+          ),
+        ],
         latestRelease: const OpenClawReleaseInfo(
-          version: '2026.7.1-2',
+          version: '2026.7.1',
           nodeRequirement: '>=22.22.3 <23 || >=24.15.0 <25 || >=25.9.0',
         ),
         arch: 'armv7l',
@@ -363,6 +368,122 @@ void main() {
           '23.0.0',
           '>=22.22.3 <23 || >=24.15.0 <25',
         ),
+        isFalse,
+      );
+    });
+
+    test('newer unverified npm latest is not promoted to recommended', () {
+      final catalog = OpenClawVersionService.buildReleaseCatalog(
+        availableReleases: const [
+          OpenClawReleaseInfo(
+            version: '2026.7.1',
+            nodeRequirement: '>=22.16.0',
+          ),
+        ],
+        latestRelease: const OpenClawReleaseInfo(
+          version: '2026.12.21',
+          nodeRequirement: '>=22.16.0',
+        ),
+        arch: 'aarch64',
+      );
+
+      expect(catalog.experimentalRelease?.version, '2026.7.1');
+      expect(
+        catalog.experimentalRelease?.channel,
+        OpenClawReleaseChannel.experimental,
+      );
+      final newer = catalog.releases.firstWhere(
+        (release) => release.version == '2026.12.21',
+      );
+      expect(newer.channel, OpenClawReleaseChannel.historical);
+      expect(
+        catalog.releases.map((release) => release.version).take(3),
+        const ['2026.3.23', '2026.7.1', '2026.12.21'],
+      );
+      expect(OpenClawReleasePolicy.isVerifiedVersion('2026.12.21'), isFalse);
+      expect(
+        OpenClawReleasePolicy.isUnverifiedNewerVersion('2026.12.21'),
+        isTrue,
+      );
+      expect(
+        OpenClawReleasePolicy.isUnverifiedNewerVersion('2026.7.1'),
+        isFalse,
+      );
+    });
+
+    test('unverified release label is not marked recommended', () {
+      final l10n = AppLocalizations(const Locale('zh'));
+
+      expect(
+        formatOpenClawReleaseLabel(
+          l10n,
+          '2026.12.21',
+          channel: OpenClawReleaseChannel.experimental,
+        ),
+        '2026.12.21 (未验证)',
+      );
+      expect(
+        formatOpenClawReleaseLabel(l10n, '2026.12.21'),
+        '2026.12.21 (未验证)',
+      );
+      expect(
+        formatOpenClawReleaseLabel(l10n, '2026.3.23'),
+        '2026.3.23 (推荐)',
+      );
+      expect(
+        formatOpenClawReleaseLabel(
+          l10n,
+          '2026.7.1',
+          channel: OpenClawReleaseChannel.experimental,
+        ),
+        '2026.7.1 (最新 · 推荐)',
+      );
+    });
+  });
+
+  group('doctor hardlink backup degradation', () {
+    test('doctor fix needs real hardlinks from 2026.10', () {
+      expect(
+        OpenClawVersionService.doctorFixRequiresRealHardlinks('2026.12.21'),
+        isTrue,
+      );
+      expect(
+        OpenClawVersionService.doctorFixRequiresRealHardlinks('2026.10.1'),
+        isTrue,
+      );
+      expect(
+        OpenClawVersionService.doctorFixRequiresRealHardlinks('2026.9.37'),
+        isFalse,
+      );
+      expect(
+        OpenClawVersionService.doctorFixRequiresRealHardlinks('2026.7.1'),
+        isFalse,
+      );
+    });
+
+    test('hardlink probe command detects link2symlink emulation', () {
+      final command = OpenClawVersionService.buildHardlinkProbeCommand();
+
+      expect(command, contains('ln '));
+      expect(command, contains('[ -L '));
+      expect(command, contains('OPENCLAW_HARDLINK_PROBE=unsupported'));
+      expect(
+          OpenClawVersionService.parseHardlinkProbeOutput(
+            'noise\nOPENCLAW_HARDLINK_PROBE=supported\n',
+          ),
+          isTrue);
+      expect(
+          OpenClawVersionService.parseHardlinkProbeOutput(
+            'OPENCLAW_HARDLINK_PROBE=unsupported',
+          ),
+          isFalse);
+      expect(
+          OpenClawVersionService.parseHardlinkProbeOutput(
+            'OPENCLAW_HARDLINK_PROBE=error',
+          ),
+          isFalse);
+      expect(
+        OpenClawVersionService.parseHardlinkProbeOutput(''),
         isFalse,
       );
     });

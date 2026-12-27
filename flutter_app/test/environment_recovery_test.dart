@@ -108,6 +108,7 @@ void main() {
       'createOpenClawCommand',
       'installCompatibilityLayer',
       'writeResolv',
+      'repairStateLock',
       'verifyOpenClaw',
     ]);
 
@@ -115,6 +116,91 @@ void main() {
     final repeated = await service.repair();
     expect(repeated.state, EnvironmentRecoveryState.complete);
     expect(actions.calls, ['verifyOpenClaw']);
+  });
+
+  group('state lock repair', () {
+    test('parses recover-lock inspection output with confirmation', () {
+      const output = 'OPENCLAW_RECOVER_LOCK_STATUS=0\n'
+          '{"present":true,"holders":["gateway pid 42"],'
+          '"confirmation":"abc123def456"}\n';
+      final result =
+          EnvironmentRecoveryService.parseRecoverLockInspectOutput(output);
+
+      expect(result.supported, isTrue);
+      expect(result.present, isTrue);
+      expect(result.confirmation, 'abc123def456');
+      expect(result.error, isNull);
+    });
+
+    test('treats empty inspection as nothing to recover', () {
+      final result = EnvironmentRecoveryService.parseRecoverLockInspectOutput(
+        'OPENCLAW_RECOVER_LOCK_STATUS=0\n{"present":false,"holders":[]}\n',
+      );
+
+      expect(result.supported, isTrue);
+      expect(result.present, isFalse);
+      expect(result.error, isNull);
+    });
+
+    test('treats unknown command as unsupported on older OpenClaw', () {
+      final result = EnvironmentRecoveryService.parseRecoverLockInspectOutput(
+        "OPENCLAW_RECOVER_LOCK_STATUS=1\nerror: unknown command 'recover-lock'\n",
+      );
+
+      expect(result.supported, isFalse);
+      expect(result.error, isNull);
+    });
+
+    test('reports real inspection errors as failures', () {
+      final result = EnvironmentRecoveryService.parseRecoverLockInspectOutput(
+        'OPENCLAW_RECOVER_LOCK_STATUS=1\nerror: Gateway lock state changed\n',
+      );
+
+      expect(result.supported, isTrue);
+      expect(result.error, contains('Gateway lock state changed'));
+    });
+
+    test('parses confirm output and failures', () {
+      expect(
+        EnvironmentRecoveryService.parseRecoverLockConfirmOutput(
+          'OPENCLAW_RECOVER_LOCK_STATUS=0\n{"recovered":true,"removed":2}\n',
+        ).status,
+        StateLockRecoveryStatus.recovered,
+      );
+      expect(
+        EnvironmentRecoveryService.parseRecoverLockConfirmOutput(
+          'OPENCLAW_RECOVER_LOCK_STATUS=0\n{"recovered":false,"removed":0}\n',
+        ).status,
+        StateLockRecoveryStatus.nothingToRecover,
+      );
+      final failed = EnvironmentRecoveryService.parseRecoverLockConfirmOutput(
+        'OPENCLAW_RECOVER_LOCK_STATUS=1\nerror: holder is still live\n',
+      );
+      expect(failed.status, StateLockRecoveryStatus.failed);
+      expect(failed.detail, contains('holder is still live'));
+    });
+
+    test('repair service delegates to the state lock action', () async {
+      final actions = _FakeActions();
+      final service = EnvironmentRecoveryService(actions: actions);
+
+      final result = await service.repairStateLock();
+
+      expect(result.status, StateLockRecoveryStatus.nothingToRecover);
+      expect(actions.calls, ['repairStateLock']);
+    });
+
+    test('cleanup command avoids matching its own shell process', () {
+      final command = EnvironmentRecoveryService.buildLockCleanupCommand();
+
+      expect(command, contains('[s]qlite-maintenance'));
+      expect(command, contains('[o]penclaw gateway'));
+      expect(command, isNot(contains("pkill -f 'sqlite-maintenance'")));
+      expect(
+        EnvironmentRecoveryService.buildRecoverLockInspectCommand(),
+        contains('recover-lock --json'),
+      );
+    });
   });
 
   test('升级进程中断后优先回滚待处理事务', () async {
@@ -233,6 +319,14 @@ class _FakeActions implements EnvironmentRecoveryActions {
     calls.add('rollbackUpgrade:$id');
     if (rollbackFails) throw Exception('rollback failed');
     rolledBack = true;
+  }
+
+  @override
+  Future<StateLockRecoveryResult> repairStateLock() async {
+    calls.add('repairStateLock');
+    return const StateLockRecoveryResult(
+      status: StateLockRecoveryStatus.nothingToRecover,
+    );
   }
 
   @override

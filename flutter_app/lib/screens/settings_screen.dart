@@ -13,6 +13,7 @@ import '../services/preferences_service.dart';
 import '../services/provider_config_service.dart';
 import '../services/update_flow_service.dart';
 import '../services/update_service.dart';
+import '../widgets/state_lock_repair_action.dart';
 import 'backup_manager_screen.dart';
 import 'node_screen.dart';
 import 'setup_wizard_screen.dart';
@@ -49,6 +50,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _npmCacheBytes = 0;
   int _npmCacheLimitMiB = 512;
   bool _clearingNpmCache = false;
+  bool _repairingStateLock = false;
 
   @override
   void initState() {
@@ -104,6 +106,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
       setState(() {
         _loading = false;
       });
+    }
+  }
+
+  Future<void> _repairStateLock() async {
+    if (_repairingStateLock) return;
+    setState(() => _repairingStateLock = true);
+    try {
+      await confirmAndRepairStateLock(context);
+    } finally {
+      if (mounted) setState(() => _repairingStateLock = false);
     }
   }
 
@@ -367,6 +379,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         )
                       : const Icon(Icons.delete_sweep_outlined),
                   onTap: _clearingNpmCache ? null : _clearNpmCache,
+                ),
+                ListTile(
+                  title: Text(l10n.t('settingsRepairStateLockTitle')),
+                  subtitle: Text(l10n.t('settingsRepairStateLockSubtitle')),
+                  leading: _repairingStateLock
+                      ? const SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.lock_reset_rounded),
+                  onTap: _repairingStateLock ? null : _repairStateLock,
                 ),
                 ListTile(
                   title: Text(l10n.t('settingsBackupCenterTitle')),

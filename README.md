@@ -67,7 +67,7 @@
 
 | 通道 | OpenClaw 版本 | 默认行为 | Gateway 协议 | Node.js |
 | --- | --- | --- | --- | --- |
-| 内置稳定版 | `2026.3.23` | APK 本地恢复；不下载、不运行 npm install | 兼容 v3 | ARM64 使用已验证的 `24.18.1` |
+| 内置稳定版 | `2026.3.23` | APK 本地恢复；不下载、不运行 npm install | 兼容 v3 | ARM64 使用已验证的 `24.24.0` |
 | 当前最新正式版 | `2026.7.1` | 标记“最新 · 推荐”，首次升级需要联网 | 优先 v4，仅在明确协议不匹配时安全降级 | 要求 `>=22.22.3 <23 || >=24.15.0 <25 || >=25.9.0` |
 | 历史版本 | npm 中 `2026.3.13` 及之后的其他版本 | 继续允许手动选择，不标记为 Stable/Experimental；更早版本不再显示 | 依据服务端能力协商 | 安装前按完整 `engines.node` 范围校验 |
 
@@ -144,7 +144,7 @@
 
 ## v3.0.1 重点亮点
 
-- ARM64 APK 内置 Ubuntu 24.04.3、Node.js 24.18.1、npm 11.16.0 和 OpenClaw 2026.3.23，首次初始化不再下载或执行完整 npm install。
+- ARM64 APK 内置 Ubuntu 24.04.3、Node.js 24.24.0、npm 11.21.3 和 OpenClaw 2026.3.23，首次初始化不再下载或执行完整 npm install。
 - 首次初始化默认引导配置 DeepSeek 官方 API，不再内置可直接使用的第三方 API Key。
 - `7749API（ywd 公益）` 切换到 `open7749` 新端点和模型，并自动迁移旧配置与用户已有 Key。
 - QQ 与微信插件改为手动检测和显式安装；QQ 新增独立终端安装页。
@@ -179,6 +179,19 @@ python scripts/build_release.py --version 3.0.1 --build-number 82 --non-interact
 ```
 
 发布脚本只生成与内置运行环境匹配的 ARM64 完整版 APK。
+
+构建环境要求：
+
+- Flutter 3.x（CI 使用 3.44.7）、Android SDK（compileSdk 36、NDK 28.2.13676358）、JDK 17+（实测 JDK 25 也可构建）
+- 首次构建前执行 `git lfs pull` 拉取 `flutter_app/assets/` 下的 RootFS 与 runtime 压缩包，否则 APK 内缺少内置运行环境
+- 需要联网下载 Gradle / pub 依赖；未配置 `flutter_app/android/key.properties` 时产物使用 debug 签名，仅适合本地测试，正式发布需自备 keystore
+
+Windows 本地构建说明：
+
+- 确保 `flutter` 在 PATH 中；若 `flutter_app/android/local.properties` 已存在，`build-apk.sh` 与 `build_release.py` 也会自动从其中读取 `flutter.sdk`（Windows Git Bash 下会回退到 `flutter.bat`）
+- `scripts/fetch-proot-binaries.sh` 依赖 `curl`、`ar`、`zstd`，纯 Git Bash 缺少 `ar` 和 `zstd`。建议在 WSL / Linux 中执行该脚本，或手动从 Termux 仓库解包 `proot` 与 `libtalloc`，放到 `flutter_app/android/app/src/main/jniLibs/<abi>/`（文件名分别为 `libproot.so`、`libprootloader.so`、`libprootloader32.so`、`libtalloc.so`）
+- 也可以直接运行 `bash scripts/build-apk.sh`，或执行：
+  `flutter build apk --release --split-per-abi --target-platform android-arm64`
 
 ## 交流反馈
 

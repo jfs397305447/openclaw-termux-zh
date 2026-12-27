@@ -105,6 +105,11 @@ class BootstrapManager(
         ).forEach { path ->
             HostFilesystem.ensureDirectoryReady(path, "rootfs runtime directory")
         }
+        // ensureDirectoryReady uses Java File.setWritable(true, false) which
+        // leaves 0777 on every directory. OpenClaw rejects a group/world
+        // writable "/" and requires a sticky bit on /tmp (01777). Re-apply
+        // the safe modes every time this runs (it runs on every start).
+        RootfsPermissions.applyRootfsModes(rootfsDir)
     }
 
     private fun setupNativeRuntimeBinaries() {
@@ -837,12 +842,12 @@ class BootstrapManager(
         }
 
         // 7. Ensure /tmp exists with world-writable + sticky permissions
-        //    (needed for /dev/shm bind mount and general temp file usage)
-        val tmpDir = File("$rootfsDir/tmp")
-        tmpDir.mkdirs()
-        tmpDir.setReadable(true, false)
-        tmpDir.setWritable(true, false)
-        tmpDir.setExecutable(true, false)
+        //    (needed for /dev/shm bind mount and general temp file usage).
+        //    Java's File API cannot set the sticky bit, so use Os.chmod via
+        //    RootfsPermissions; also fixes "/" which must not be group/world
+        //    writable.
+        File("$rootfsDir/tmp").mkdirs()
+        RootfsPermissions.applyRootfsModes(rootfsDir)
 
         // 8. Fix executable permissions on critical directories.
         //    Our Java extraction might not preserve all permission bits correctly
@@ -1272,12 +1277,10 @@ process.cwd = function() {
 // ====================================================================
 const _os = require('os');
 
-// os.hostname() 鈥?may fail reading /proc/sys/kernel/hostname
-const _origHostname = _os.hostname;
-_os.hostname = function() {
-  try { return _origHostname.call(_os); }
-  catch(e) { return 'localhost'; }
-};
+// os.hostname() 鈥?proot gateway mode fakes nodename "localhost" while
+// install/doctor mode reports the Android kernel hostname; lock ownership
+// compares hostnames, so return one stable value in every process.
+_os.hostname = function() { return 'localhost'; };
 
 // os.tmpdir() 鈥?ensure it returns /tmp
 const _origTmpdir = _os.tmpdir;
@@ -1341,6 +1344,7 @@ _os.networkInterfaces = function() {
   return {};
 };
 
+${ProotProcIdentityShim.script}
 // ====================================================================
 // 3. fs.mkdir 鈥?mkdirat() returns ENOSYS in proot
 // ====================================================================

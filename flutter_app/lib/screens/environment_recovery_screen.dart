@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/app_localizations.dart';
 import '../models/environment_recovery.dart';
 import '../services/environment_recovery_service.dart';
 import '../services/bootstrap_service.dart';
+import '../widgets/state_lock_repair_action.dart';
 import 'backup_manager_screen.dart';
 import 'dashboard_screen.dart';
 import 'terminal_screen.dart';
@@ -119,6 +121,16 @@ class _EnvironmentRecoveryScreenState extends State<EnvironmentRecoveryScreen> {
     }
   }
 
+  Future<void> _repairStateLock() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await confirmAndRepairStateLock(context, service: _service);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final zh = _isZh;
@@ -202,6 +214,12 @@ class _EnvironmentRecoveryScreenState extends State<EnvironmentRecoveryScreen> {
                     ? '恢复 APK 内置的 OpenClaw 2026.3.23'
                     : 'Restore bundled OpenClaw 2026.3.23',
               ),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _repairStateLock,
+              icon: const Icon(Icons.lock_reset_rounded),
+              label: Text(context.l10n.t('settingsRepairStateLockTitle')),
             ),
             const SizedBox(height: 10),
             OutlinedButton.icon(

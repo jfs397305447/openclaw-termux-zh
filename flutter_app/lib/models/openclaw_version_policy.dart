@@ -19,6 +19,24 @@ class OpenClawReleasePolicy {
   static const String knownLatestVersion = '2026.7.1';
   static const String stableNodeRequirement = '>=22.16.0';
 
+  /// 仅这些版本经过本应用验证，可标记为推荐；在线 npm latest 不会自动晋升。
+  static const Set<String> verifiedVersions = {
+    '2026.3.13',
+    stableVersion,
+    knownLatestVersion,
+  };
+
+  static bool isVerifiedVersion(String version) =>
+      verifiedVersions.contains(version.trim());
+
+  /// 高于已验证最新版本的在线版本（如 2026.12.x）：proot 环境下未经测试，
+  /// 可能更改配置结构或锁机制，不应默认推荐。
+  static bool isUnverifiedNewerVersion(String version) {
+    final normalized = version.trim();
+    if (normalized.isEmpty) return false;
+    return compareVersions(normalized, knownLatestVersion) > 0;
+  }
+
   static OpenClawReleaseChannel channelFor(
     String version, {
     String? experimentalVersion,

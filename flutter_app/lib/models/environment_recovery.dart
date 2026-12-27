@@ -6,6 +6,24 @@ enum EnvironmentRecoveryState {
   manualRecoveryRequired,
 }
 
+enum StateLockRecoveryStatus {
+  recovered,
+  nothingToRecover,
+  unsupported,
+  failed,
+}
+
+class StateLockRecoveryResult {
+  const StateLockRecoveryResult({required this.status, this.detail});
+
+  final StateLockRecoveryStatus status;
+  final String? detail;
+
+  bool get isSuccess =>
+      status == StateLockRecoveryStatus.recovered ||
+      status == StateLockRecoveryStatus.nothingToRecover;
+}
+
 class EnvironmentSnapshot {
   const EnvironmentSnapshot({
     required this.rootfsExists,

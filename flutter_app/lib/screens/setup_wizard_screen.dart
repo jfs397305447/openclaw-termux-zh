@@ -1544,6 +1544,18 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                 ),
               ),
             ],
+            if (!OpenClawReleasePolicy.isVerifiedVersion(
+              selectedRelease.version,
+            )) ...[
+              const SizedBox(height: 6),
+              Text(
+                l10n.t('openClawVersionUnverifiedWarning'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.error,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
             if (selectedRelease.nodeValidationStatus ==
                 OpenClawNodeValidationStatus.unsupported) ...[
               const SizedBox(height: 6),
@@ -1903,7 +1915,7 @@ class _BootstrapResourceConfigScreenState
               urlController: _nodeArchiveUrlController,
               fileController: _nodeArchiveFileController,
               localPath: _nodeArchivePath,
-              urlHint: 'node-v24.18.1-linux-arm64.tar.xz',
+              urlHint: 'node-v${AppConstants.nodeVersion}-linux-arm64.tar.xz',
             ),
             const SizedBox(height: 20),
             FilledButton.icon(

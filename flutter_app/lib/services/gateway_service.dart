@@ -9,7 +9,9 @@ import 'native_bridge.dart';
 import 'preferences_service.dart';
 import 'dashboard_url_resolver.dart';
 import 'message_platform_config_service.dart';
+import 'node_command_config_policy.dart';
 import 'provider_config_service.dart';
+import 'upgrade_config_guard.dart';
 
 class GatewayService {
   Timer? _healthTimer;
@@ -502,87 +504,88 @@ class GatewayService {
     return null;
   }
 
-  /// Patch /root/.openclaw/openclaw.json to clear denyCommands and set
-  /// allowCommands for all node capabilities. This is the config file the
-  /// gateway actually reads (not a separate gateway.json).
-  Future<void> _writeNodeAllowConfig() async {
-    const allowCommands = [
-      'camera.snap',
-      'camera.clip',
-      'camera.list',
-      'canvas.navigate',
-      'canvas.eval',
-      'canvas.snapshot',
-      'flash.on',
-      'flash.off',
-      'flash.toggle',
-      'flash.status',
-      'location.get',
-      'screen.record',
-      'sensor.read',
-      'sensor.list',
-      'haptic.vibrate',
-      'serial.list',
-      'serial.connect',
-      'serial.disconnect',
-      'serial.write',
-      'serial.read',
-    ];
-    // Use a Node.js one-liner to safely merge into existing openclaw.json
-    // without clobbering other settings (API keys, onboarding config, etc.)
-    final allowJson = jsonEncode(allowCommands);
-    final script = '''
-const fs = require("fs");
-const p = "/root/.openclaw/openclaw.json";
-let c = {};
-try { c = JSON.parse(fs.readFileSync(p, "utf8")); } catch {}
-if (!c.gateway) c.gateway = {};
-if (!c.gateway.nodes) c.gateway.nodes = {};
-c.gateway.nodes.denyCommands = [];
-c.gateway.nodes.allowCommands = $allowJson;
-fs.writeFileSync(p, JSON.stringify(c, null, 2));
-''';
-    var prootOk = false;
-    try {
-      await NativeBridge.runInProot(
-        'node -e ${_shellEscape(script)}',
-        timeout: 15,
-      );
-      prootOk = true;
-    } catch (_) {}
+  static const String _openClawPackageJsonPath =
+      'usr/local/lib/node_modules/openclaw/package.json';
+  static const String _openClawConfigPath = 'root/.openclaw/openclaw.json';
 
-    // Direct file I/O fallback (#56): if proot/node isn't ready, write the
-    // config directly on the Android filesystem so the gateway still picks
-    // up allowCommands on next start.
-    if (!prootOk) {
-      try {
-        final filesDir = await NativeBridge.getFilesDir();
-        final configFile =
-            File('$filesDir/rootfs/ubuntu/root/.openclaw/openclaw.json');
-        Map<String, dynamic> config = {};
-        if (configFile.existsSync()) {
-          try {
-            config = Map<String, dynamic>.from(
-                jsonDecode(configFile.readAsStringSync()) as Map);
-          } catch (_) {}
-        }
-        config.putIfAbsent('gateway', () => <String, dynamic>{});
-        final gw = config['gateway'] as Map<String, dynamic>;
-        gw.putIfAbsent('nodes', () => <String, dynamic>{});
-        final nodes = gw['nodes'] as Map<String, dynamic>;
-        nodes['denyCommands'] = <String>[];
-        nodes['allowCommands'] = allowCommands;
-        configFile.parent.createSync(recursive: true);
-        configFile.writeAsStringSync(
-          const JsonEncoder.withIndent('  ').convert(config),
-        );
-      } catch (_) {}
+  Future<String?> _readRootfsTextSafe(String path) async {
+    try {
+      return await NativeBridge.readRootfsFile(path);
+    } catch (_) {
+      return null;
     }
   }
 
-  /// Escape a string for use as a single-quoted shell argument.
-  static String _shellEscape(String s) {
-    return "'${s.replaceAll("'", "'\\''")}'";
+  /// Patch /root/.openclaw/openclaw.json so all node capabilities are allowed.
+  /// OpenClaw 2026.8+ expects `gateway.nodes.commands.allow/deny`, while
+  /// 2026.3.23 and 2026.7.1 expect `gateway.nodes.allowCommands/denyCommands`;
+  /// writing the wrong schema breaks config validation at startup.
+  Future<void> _writeNodeAllowConfig() async {
+    var packageJson = await _readRootfsTextSafe(_openClawPackageJsonPath);
+    var configText = await _readRootfsTextSafe(_openClawConfigPath);
+    String? filesDir;
+
+    if (packageJson == null && configText == null) {
+      try {
+        filesDir = await NativeBridge.getFilesDir();
+        final rootfs = '$filesDir/rootfs/ubuntu';
+        packageJson =
+            _readTextIfExists(File('$rootfs/$_openClawPackageJsonPath'));
+        configText = _readTextIfExists(File('$rootfs/$_openClawConfigPath'));
+      } catch (_) {}
+    }
+
+    var config = <String, dynamic>{};
+    if (configText != null && configText.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(configText);
+        if (decoded is Map) {
+          config = Map<String, dynamic>.from(decoded);
+        }
+      } on FormatException {
+        config = <String, dynamic>{};
+      }
+    }
+
+    final openclawVersion = NodeCommandConfigPolicy.resolveOpenClawVersion(
+      packageVersion:
+          NodeCommandConfigPolicy.readVersionFromPackageJson(packageJson),
+      config: config,
+    );
+    if (openclawVersion == null) {
+      // Without a version or schema hint, writing either key layout can break
+      // stricter OpenClaw builds. Leave the config untouched.
+      return;
+    }
+
+    final normalizedConfig = UpgradeConfigGuard.normalizeForTargetVersion(
+      config,
+      openclawVersion,
+    );
+    final updated = NodeCommandConfigPolicy.apply(
+      normalizedConfig,
+      openclawVersion: openclawVersion,
+    );
+    final encoded = const JsonEncoder.withIndent('  ').convert(updated);
+    try {
+      await NativeBridge.writeRootfsFile(_openClawConfigPath, encoded);
+      return;
+    } catch (_) {}
+
+    try {
+      filesDir ??= await NativeBridge.getFilesDir();
+      final configFile = File('$filesDir/rootfs/ubuntu/$_openClawConfigPath');
+      configFile.parent.createSync(recursive: true);
+      configFile.writeAsStringSync(encoded);
+    } catch (_) {}
+  }
+
+  static String? _readTextIfExists(File file) {
+    try {
+      return file.existsSync() ? file.readAsStringSync() : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> start() async {

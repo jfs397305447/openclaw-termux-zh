@@ -17,7 +17,7 @@
 
 ## What's New In v3.0.1
 
-- Bundles Ubuntu 24.04.3, Node.js 24.18.1, npm 11.16.0, and OpenClaw 2026.3.23 in the ARM64 APK.
+- Bundles Ubuntu 24.04.3, Node.js 24.24.0, npm 11.21.3, and OpenClaw 2026.3.23 in the ARM64 APK.
 - Guides first-run users to configure the official DeepSeek API without bundling a usable third-party API key.
 - Migrates legacy 7749API IDs, endpoints, and model references to the new `open7749` configuration while preserving user keys.
 - Makes QQ Bot and Weixin plugin detection and installation explicit user actions, with a dedicated QQ terminal installer.

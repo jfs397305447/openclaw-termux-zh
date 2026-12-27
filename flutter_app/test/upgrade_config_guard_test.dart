@@ -174,4 +174,111 @@ void main() {
       isTrue,
     );
   });
+
+  group('UpgradeConfigGuard.normalizeForTargetVersion', () {
+    test('migrates legacy node command keys to the 2026.8+ schema', () {
+      final original = <String, dynamic>{
+        'gateway': {
+          'nodes': {
+            'allowCommands': ['camera.snap', 'location.get'],
+            'denyCommands': ['serial.write'],
+            'extra': true,
+          },
+        },
+      };
+
+      final normalized = UpgradeConfigGuard.normalizeForTargetVersion(
+        original,
+        '2026.12.21',
+      );
+
+      final nodes = (normalized['gateway'] as Map)['nodes'] as Map;
+      final commands = nodes['commands'] as Map;
+      expect(commands['allow'], ['camera.snap', 'location.get']);
+      expect(commands['deny'], ['serial.write']);
+      expect(nodes.containsKey('allowCommands'), isFalse);
+      expect(nodes.containsKey('denyCommands'), isFalse);
+      expect(nodes['extra'], isTrue);
+      // Input stays immutable.
+      final originalNodes = (original['gateway'] as Map)['nodes'] as Map;
+      expect(originalNodes.containsKey('allowCommands'), isTrue);
+      expect(originalNodes.containsKey('commands'), isFalse);
+    });
+
+    test('migrates new node command keys back for 2026.7.1', () {
+      final normalized = UpgradeConfigGuard.normalizeForTargetVersion(
+        {
+          'gateway': {
+            'nodes': {
+              'commands': {
+                'allow': ['flash.on'],
+                'deny': <String>[],
+                'extra': 'keep',
+              },
+            },
+          },
+        },
+        '2026.7.1',
+      );
+
+      final nodes = (normalized['gateway'] as Map)['nodes'] as Map;
+      expect(nodes['allowCommands'], ['flash.on']);
+      expect(nodes['denyCommands'], isEmpty);
+      expect(nodes.containsKey('commands'), isFalse);
+    });
+
+    test('removes meta.lastTouchedAt but keeps other meta fields', () {
+      final normalized = UpgradeConfigGuard.normalizeForTargetVersion(
+        {
+          'meta': {
+            'lastTouchedAt': '2026-12-20T10:00:00Z',
+            'lastTouchedVersion': '2026.12.21',
+            'migrations': {'applied': true},
+          },
+        },
+        '2026.12.21',
+      );
+
+      final meta = normalized['meta'] as Map;
+      expect(meta.containsKey('lastTouchedAt'), isFalse);
+      expect(meta['lastTouchedVersion'], '2026.12.21');
+      expect(meta['migrations'], {'applied': true});
+    });
+
+    test('drops an empty meta object and leaves command-less nodes alone', () {
+      final normalized = UpgradeConfigGuard.normalizeForTargetVersion(
+        {
+          'meta': {'lastTouchedAt': '2026-12-20T10:00:00Z'},
+          'gateway': {
+            'nodes': {'extra': true},
+          },
+        },
+        '2026.7.1',
+      );
+
+      expect(normalized.containsKey('meta'), isFalse);
+      final nodes = (normalized['gateway'] as Map)['nodes'] as Map;
+      expect(nodes, {'extra': true});
+    });
+
+    test('falls back to existing schema when target version is missing', () {
+      final normalized = UpgradeConfigGuard.normalizeForTargetVersion(
+        {
+          'gateway': {
+            'nodes': {
+              'commands': {
+                'allow': ['camera.snap'],
+                'deny': <String>[]
+              },
+            },
+          },
+        },
+        '',
+      );
+
+      final nodes = (normalized['gateway'] as Map)['nodes'] as Map;
+      expect((nodes['commands'] as Map)['allow'], ['camera.snap']);
+      expect(nodes.containsKey('allowCommands'), isFalse);
+    });
+  });
 }

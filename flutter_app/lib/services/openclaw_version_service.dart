@@ -516,7 +516,12 @@ class OpenClawVersionService {
       ),
     );
 
-    final experimentalVersion = latestRelease?.version.trim();
+    // 只有已验证的最新版本才获得 Experimental/推荐通道；在线 npm latest
+    // 即使更新（如 2026.12.x）也只作为历史版本列出，并标记为未验证。
+    final experimentalVersion =
+        releasesByVersion.containsKey(OpenClawReleasePolicy.knownLatestVersion)
+            ? OpenClawReleasePolicy.knownLatestVersion
+            : null;
     final orderedVersions = OpenClawReleasePolicy.orderVersions(
       releasesByVersion.keys,
       experimentalVersion: experimentalVersion,
@@ -561,6 +566,61 @@ class OpenClawVersionService {
       warning: warning,
       hasOnlineMetadata: hasOnlineMetadata,
     );
+  }
+
+  /// First OpenClaw line whose doctor migrations create pre-migration SQLite
+  /// backups through hardlink-based file publication. Under proot
+  /// `--link2symlink` those publications fail (`publication source must be a
+  /// regular file`), so doctor `--fix` must be degraded when hardlinks are
+  /// unavailable.
+  static const String doctorHardlinkBackupVersion = '2026.10.0';
+
+  static const String hardlinkProbeOutputPrefix = 'OPENCLAW_HARDLINK_PROBE=';
+
+  static bool doctorFixRequiresRealHardlinks(String targetVersion) =>
+      compareVersions(targetVersion.trim(), doctorHardlinkBackupVersion) >= 0;
+
+  static String buildHardlinkProbeCommand() => r'''
+set +e
+probe_dir=/root/.openclaw
+[ -d "$probe_dir" ] || probe_dir=/tmp
+probe_src="$probe_dir/.openclaw-hardlink-probe-$$"
+probe_dst="$probe_src.link"
+rm -f "$probe_src" "$probe_dst" 2>/dev/null
+if ! printf 'probe' > "$probe_src" 2>/dev/null; then
+  rm -f "$probe_src" "$probe_dst" 2>/dev/null
+  echo OPENCLAW_HARDLINK_PROBE=error
+  exit 0
+fi
+if ! ln "$probe_src" "$probe_dst" 2>/dev/null; then
+  rm -f "$probe_src" "$probe_dst" 2>/dev/null
+  echo OPENCLAW_HARDLINK_PROBE=unsupported
+  exit 0
+fi
+if [ -L "$probe_dst" ]; then
+  echo OPENCLAW_HARDLINK_PROBE=unsupported
+else
+  echo OPENCLAW_HARDLINK_PROBE=supported
+fi
+rm -f "$probe_src" "$probe_dst" 2>/dev/null
+exit 0
+''';
+
+  static bool parseHardlinkProbeOutput(String output) =>
+      output.contains('${hardlinkProbeOutputPrefix}supported');
+
+  /// Returns true only when `ln` creates a real hardlink (not a symlink as
+  /// proot's --link2symlink does).
+  Future<bool> detectHardlinkSupport() async {
+    try {
+      final output = await NativeBridge.runInProot(
+        buildHardlinkProbeCommand(),
+        timeout: 30,
+      );
+      return parseHardlinkProbeOutput(output);
+    } catch (_) {
+      return false;
+    }
   }
 
   static OpenClawNodeValidationStatus _validateNodeRequirement(
@@ -780,6 +840,7 @@ class OpenClawVersionService {
         );
         var doctorLintCompleted = false;
         var doctorFixApplied = false;
+        String? doctorFixSkippedReason;
         if (compareVersions(normalizedVersion, '2026.7.0') >= 0) {
           final preDoctorContent = await NativeBridge.readRootfsFile(
             'root/.openclaw/openclaw.json',
@@ -788,14 +849,21 @@ class OpenClawVersionService {
             preDoctorContent,
           );
           final normalizedPreDoctor =
-              UpgradeConfigGuard.normalizeProviderConfiguration(
-            preDoctorConfig,
+              UpgradeConfigGuard.normalizeForTargetVersion(
+            UpgradeConfigGuard.normalizeProviderConfiguration(
+              preDoctorConfig,
+            ),
+            normalizedVersion,
           );
           if (jsonEncode(normalizedPreDoctor) != jsonEncode(preDoctorConfig)) {
             await NativeBridge.writeRootfsFile(
               'root/.openclaw/openclaw.json',
               const JsonEncoder.withIndent('  ').convert(normalizedPreDoctor),
             );
+          }
+          var hardlinkSupported = true;
+          if (doctorFixRequiresRealHardlinks(normalizedVersion)) {
+            hardlinkSupported = await detectHardlinkSupport();
           }
           _emitProgress(
             onProgress,
@@ -813,12 +881,27 @@ class OpenClawVersionService {
           doctorLintCompleted = true;
           final needsFix = UpgradeConfigGuard.doctorNeedsFix(lintOutput);
           if (needsFix) {
-            await NativeBridge.runInProot(
-              "NODE_OPTIONS='--require /root/.openclaw/bionic-bypass.js' "
-              'openclaw doctor --fix --non-interactive --yes',
-              timeout: 300,
-            );
-            doctorFixApplied = true;
+            if (!hardlinkSupported) {
+              // proot --link2symlink turns OpenClaw's hardlink publication
+              // into symlinks; doctor --fix migrations then fail while
+              // creating/verifying pre-migration SQLite backups. Keep the
+              // app-level upgrade transaction snapshot and skip the repair.
+              doctorFixSkippedReason = 'hardlink-unsupported';
+              _emitProgress(
+                onProgress,
+                progress: 0.975,
+                message: 'Skipping OpenClaw doctor auto-repair...',
+                detail: 'Hard links are emulated under proot; '
+                    'using the app upgrade snapshot instead.',
+              );
+            } else {
+              await NativeBridge.runInProot(
+                "NODE_OPTIONS='--require /root/.openclaw/bionic-bypass.js' "
+                'openclaw doctor --fix --non-interactive --yes',
+                timeout: 300,
+              );
+              doctorFixApplied = true;
+            }
           }
         }
         await NativeBridge.updateOpenClawUpgrade(
@@ -827,6 +910,8 @@ class OpenClawVersionService {
           detailsJson: jsonEncode({
             'doctorLintCompleted': doctorLintCompleted,
             'doctorFixApplied': doctorFixApplied,
+            if (doctorFixSkippedReason != null)
+              'doctorFixSkippedReason': doctorFixSkippedReason,
           }),
         );
 
@@ -834,11 +919,14 @@ class OpenClawVersionService {
           'root/.openclaw/openclaw.json',
         );
         final migratedConfig = UpgradeConfigGuard.decodeObject(migratedContent);
-        final mergedConfig = UpgradeConfigGuard.normalizeProviderConfiguration(
-          UpgradeConfigGuard.mergePreservingUserValues(
-            originalConfig,
-            migratedConfig,
+        final mergedConfig = UpgradeConfigGuard.normalizeForTargetVersion(
+          UpgradeConfigGuard.normalizeProviderConfiguration(
+            UpgradeConfigGuard.mergePreservingUserValues(
+              originalConfig,
+              migratedConfig,
+            ),
           ),
+          normalizedVersion,
         );
         final configChanges = UpgradeConfigGuard.describeChanges(
           originalConfig,
@@ -885,6 +973,8 @@ class OpenClawVersionService {
           'targetVersion': normalizedVersion,
           'doctorLintCompleted': doctorLintCompleted,
           'doctorFixApplied': doctorFixApplied,
+          if (doctorFixSkippedReason != null)
+            'doctorFixSkippedReason': doctorFixSkippedReason,
           'configChanges': serializedChanges,
         });
         await NativeBridge.commitOpenClawUpgrade(
@@ -914,6 +1004,29 @@ class OpenClawVersionService {
       rethrow;
     } finally {
       await logSubscription?.cancel();
+    }
+  }
+
+  /// Best-effort normalization of openclaw.json for the restored target
+  /// version so downgrades also drop keys the target schema rejects.
+  Future<void> _normalizeRootfsConfigForVersion(String targetVersion) async {
+    try {
+      final content =
+          await NativeBridge.readRootfsFile('root/.openclaw/openclaw.json');
+      final config = UpgradeConfigGuard.decodeObject(content);
+      if (config.isEmpty) return;
+      final normalized = UpgradeConfigGuard.normalizeForTargetVersion(
+        config,
+        targetVersion,
+      );
+      if (jsonEncode(normalized) != jsonEncode(config)) {
+        await NativeBridge.writeRootfsFile(
+          'root/.openclaw/openclaw.json',
+          const JsonEncoder.withIndent('  ').convert(normalized),
+        );
+      }
+    } catch (_) {
+      // Missing or unparsable config is handled by OpenClaw startup/doctor.
     }
   }
 
@@ -993,6 +1106,7 @@ class OpenClawVersionService {
         );
       }
       await NativeBridge.runInProot('openclaw --version', timeout: 30);
+      await _normalizeRootfsConfigForVersion(restoredVersion ?? version);
       await NativeBridge.updateOpenClawUpgrade(
         id: transactionId,
         phase: 'packageInstalled',

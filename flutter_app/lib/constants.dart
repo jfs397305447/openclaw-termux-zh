@@ -40,13 +40,13 @@ class AppConstants {
 
   // Node.js binary tarball 閳?downloaded directly by Flutter, extracted by Java.
   // Bypasses curl/gpg/NodeSource which fail inside proot.
-  static const String nodeVersion = '24.18.1';
+  static const String nodeVersion = '24.24.0';
   static const String nodeArmv7Version = '22.22.2';
   static const String openClawEstimatedSize = '~95 MB';
   static const String nodeBaseUrl =
       'https://nodejs.org/dist/v$nodeVersion/node-v$nodeVersion-linux-';
   static const String basicResourceReleaseBaseUrl =
-      'https://github.com/JunWan666/openclaw-termux-zh/releases/download/basic-resource';
+      'https://github.com/jfs397305447/openclaw-termux-zh/releases/download/basic-resource';
   static const String basicResourcePrebuiltRootfsArm64 =
       '$basicResourceReleaseBaseUrl/openclaw-rootfs-$ubuntuCodename-arm64.tar.gz';
   static const String basicResourceUbuntuRootfsArm64 =

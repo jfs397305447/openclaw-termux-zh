@@ -175,6 +175,9 @@ const Map<String, String> appStringsJa = {
   'openClawChannelHistorical': '過去のバージョン',
   'openClawVersionRecommended': '推奨',
   'openClawVersionLatest': '最新',
+  'openClawVersionUnverified': '未検証',
+  'openClawVersionUnverifiedWarning':
+      'このバージョンは本アプリでの検証が済んでいません。特に 2026.8 以降の新版は設定スキーマやロック機構が変更され、proot 環境で起動できない場合があります。検証済みバージョンを優先し、事前にデータをバックアップしてください。',
   'gatewayRestoreBundledVersion': '内蔵バージョンを復元',
   'gatewayRestoringBundledVersion': '内蔵バージョンを復元中',
   'gatewayRestoreBundledConfirmTitle': 'APK 内蔵の 3.23 を復元しますか？',
@@ -494,6 +497,19 @@ const Map<String, String> appStringsJa = {
   'settingsNpmCacheClear': 'npm キャッシュを今すぐ消去',
   'settingsNpmCacheCleared': 'npm キャッシュを消去しました',
   'settingsNpmCacheClearFailed': 'npm キャッシュの消去に失敗しました',
+  'settingsRepairStateLockTitle': '状態ロックを修復',
+  'settingsRepairStateLockSubtitle':
+      '残留した Gateway / sqlite-maintenance プロセスを停止し、詰まった OpenClaw 状態ロックを解除します',
+  'stateLockRepairConfirmTitle': 'OpenClaw の状態ロックを修復しますか？',
+  'stateLockRepairConfirmBody':
+      'Gateway と残留メンテナンスプロセスを停止してから、OpenClaw recover-lock で詰まった状態ロックを解除します。設定、セッション、ワークスペースのデータは削除しません。',
+  'stateLockRepairConfirmAction': '修復',
+  'stateLockRepairRunning': '状態ロックを修復中...',
+  'stateLockRepairSucceeded': '状態ロックを修復しました。Gateway を再起動できます。',
+  'stateLockRepairNothing': '残留した Gateway 状態ロックは見つかりませんでした。',
+  'stateLockRepairUnsupported':
+      '残留プロセスを停止しましたが、この OpenClaw バージョンは recover-lock に対応していません。',
+  'stateLockRepairFailed': '状態ロックの修復に失敗しました：{error}',
   'settingsGeneral': '一般',
   'settingsAutoStart': 'ゲートウェイを自動起動',
   'settingsAutoStartSubtitle': 'アプリ起動時にゲートウェイを開始',
@@ -634,8 +650,7 @@ const Map<String, String> appStringsJa = {
       'Checking whether the QQ Bot plugin is installed...',
   'messagePlatformDetailQqbotPluginUnchecked':
       'QQ Bot plugin status has not been checked.',
-  'messagePlatformDetailQqbotPluginMissing':
-      'QQ Bot plugin is not installed.',
+  'messagePlatformDetailQqbotPluginMissing': 'QQ Bot plugin is not installed.',
   'messagePlatformDetailQqbotPluginInstalling':
       'Installing the QQ Bot plugin automatically...',
   'messagePlatformDetailQqbotPluginReady':

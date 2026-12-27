@@ -192,6 +192,9 @@ const Map<String, String> appStringsZhHans = {
   'openClawChannelHistorical': '历史版本',
   'openClawVersionRecommended': '推荐',
   'openClawVersionLatest': '最新',
+  'openClawVersionUnverified': '未验证',
+  'openClawVersionUnverifiedWarning':
+      '该版本未经过本应用验证，尤其是 2026.8 之后的新版本可能更改配置结构或锁机制，在 proot 环境下可能无法启动。建议优先选择已验证版本，并先备份数据。',
   'openClawNodeRuntimeUnsupported':
       '当前设备没有满足该版本 Node.js engines 要求的已验证运行时，无法安装。',
   'gatewayLatestVersionLabel': '最新版本',
@@ -518,6 +521,18 @@ const Map<String, String> appStringsZhHans = {
   'settingsNpmCacheClear': '立即清理 npm 缓存',
   'settingsNpmCacheCleared': 'npm 缓存已清理',
   'settingsNpmCacheClearFailed': 'npm 缓存清理失败',
+  'settingsRepairStateLockTitle': '修复状态锁',
+  'settingsRepairStateLockSubtitle':
+      '清理残留的 Gateway / sqlite-maintenance 进程并清除卡住的 OpenClaw 状态锁',
+  'stateLockRepairConfirmTitle': '修复 OpenClaw 状态锁？',
+  'stateLockRepairConfirmBody':
+      '将先停止 Gateway 和残留的维护进程，再调用 OpenClaw recover-lock 清除卡住的状态锁。不会删除配置、会话或工作区数据。',
+  'stateLockRepairConfirmAction': '修复',
+  'stateLockRepairRunning': '正在修复状态锁…',
+  'stateLockRepairSucceeded': '状态锁已修复，可以重新启动 Gateway。',
+  'stateLockRepairNothing': '没有发现残留的 Gateway 状态锁。',
+  'stateLockRepairUnsupported': '已清理残留进程；当前 OpenClaw 版本不支持 recover-lock。',
+  'stateLockRepairFailed': '修复状态锁失败：{error}',
   'settingsGeneral': '常规',
   'settingsAutoStart': '自动启动网关',
   'settingsAutoStartSubtitle': '应用打开时自动启动网关',

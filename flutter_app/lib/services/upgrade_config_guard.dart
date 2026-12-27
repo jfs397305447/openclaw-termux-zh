@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../models/upgrade_transaction.dart';
+import 'node_command_config_policy.dart';
 
 class UpgradeConfigGuard {
   const UpgradeConfigGuard._();
@@ -119,6 +120,104 @@ class UpgradeConfigGuard {
     agents['defaults'] = defaults;
     config['agents'] = agents;
     return config;
+  }
+
+  /// Normalizes `openclaw.json` for the target OpenClaw version:
+  /// - migrates `gateway.nodes.allowCommands/denyCommands` to
+  ///   `gateway.nodes.commands.allow/deny` (>= 2026.8.0) or back to legacy
+  ///   keys for older strict schemas;
+  /// - removes internal `meta.lastTouchedAt` rejected by newer schemas while
+  ///   preserving `meta.lastTouchedVersion` and `meta.migrations`.
+  static Map<String, dynamic> normalizeForTargetVersion(
+    Map<String, dynamic> input,
+    String targetVersion,
+  ) {
+    final config = _deepCopyMap(input);
+    final version = targetVersion.trim();
+
+    final meta = config['meta'];
+    if (meta is Map) {
+      final normalizedMeta = _stringMap(meta);
+      normalizedMeta.remove('lastTouchedAt');
+      if (normalizedMeta.isEmpty) {
+        config.remove('meta');
+      } else {
+        config['meta'] = normalizedMeta;
+      }
+    }
+
+    final gateway = config['gateway'];
+    if (gateway is Map) {
+      final gatewayMap = _stringMap(gateway);
+      final nodes = gatewayMap['nodes'];
+      if (nodes is Map) {
+        gatewayMap['nodes'] = _migrateNodeCommands(
+          _stringMap(nodes),
+          version,
+          config,
+        );
+        config['gateway'] = gatewayMap;
+      }
+    }
+
+    return config;
+  }
+
+  static Map<String, dynamic> _migrateNodeCommands(
+    Map<String, dynamic> nodes,
+    String targetVersion,
+    Map<String, dynamic> config,
+  ) {
+    final legacyAllow = nodes['allowCommands'];
+    final legacyDeny = nodes['denyCommands'];
+    final commands = nodes['commands'];
+    final hasCommandConfig =
+        legacyAllow is List || legacyDeny is List || commands is Map;
+    if (!hasCommandConfig) return nodes;
+
+    final commandsMap = commands is Map ? _stringMap(commands) : null;
+    final usesNewSchema = targetVersion.isNotEmpty
+        ? NodeCommandConfigPolicy.usesCommandsSchema(targetVersion, config)
+        : commandsMap != null;
+    final newAllow = commandsMap?['allow'];
+    final newDeny = commandsMap?['deny'];
+
+    final allow = usesNewSchema
+        ? (newAllow is List
+            ? newAllow
+            : legacyAllow is List
+                ? legacyAllow
+                : const <dynamic>[])
+        : (legacyAllow is List
+            ? legacyAllow
+            : newAllow is List
+                ? newAllow
+                : const <dynamic>[]);
+    final deny = usesNewSchema
+        ? (newDeny is List
+            ? newDeny
+            : legacyDeny is List
+                ? legacyDeny
+                : const <dynamic>[])
+        : (legacyDeny is List
+            ? legacyDeny
+            : newDeny is List
+                ? newDeny
+                : const <dynamic>[]);
+
+    if (usesNewSchema) {
+      final migratedCommands = commandsMap ?? <String, dynamic>{};
+      migratedCommands['allow'] = List<dynamic>.from(allow);
+      migratedCommands['deny'] = List<dynamic>.from(deny);
+      nodes['commands'] = migratedCommands;
+      nodes.remove('allowCommands');
+      nodes.remove('denyCommands');
+    } else {
+      nodes['allowCommands'] = List<dynamic>.from(allow);
+      nodes['denyCommands'] = List<dynamic>.from(deny);
+      nodes.remove('commands');
+    }
+    return nodes;
   }
 
   static List<UpgradeConfigChange> describeChanges(

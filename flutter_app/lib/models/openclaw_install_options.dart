@@ -6,11 +6,8 @@ import 'openclaw_version_policy.dart';
 
 const String defaultRecommendedOpenClawReleaseVersion =
     OpenClawReleasePolicy.stableVersion;
-const Set<String> recommendedOpenClawReleaseVersions = {
-  '2026.3.13',
-  OpenClawReleasePolicy.stableVersion,
-  OpenClawReleasePolicy.knownLatestVersion,
-};
+const Set<String> recommendedOpenClawReleaseVersions =
+    OpenClawReleasePolicy.verifiedVersions;
 
 bool isRecommendedOpenClawReleaseVersion(String version) {
   return recommendedOpenClawReleaseVersions.contains(version);
@@ -21,6 +18,9 @@ String formatOpenClawReleaseLabel(
   String version, {
   OpenClawReleaseChannel channel = OpenClawReleaseChannel.historical,
 }) {
+  if (!OpenClawReleasePolicy.isVerifiedVersion(version)) {
+    return '$version (${l10n.t('openClawVersionUnverified')})';
+  }
   if (channel == OpenClawReleaseChannel.experimental) {
     return '$version (${l10n.t('openClawVersionLatest')} · ${l10n.t('openClawVersionRecommended')})';
   }

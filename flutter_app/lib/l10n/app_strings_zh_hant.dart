@@ -170,6 +170,9 @@ const Map<String, String> appStringsZhHant = {
   'openClawChannelHistorical': '歷史版本',
   'openClawVersionRecommended': '推薦',
   'openClawVersionLatest': '最新',
+  'openClawVersionUnverified': '未驗證',
+  'openClawVersionUnverifiedWarning':
+      '此版本未經過本應用驗證，尤其是 2026.8 之後的新版本可能變更設定結構或鎖定機制，在 proot 環境下可能無法啟動。建議優先選擇已驗證版本，並先備份資料。',
   'gatewayRestoreBundledVersion': '恢復內建版本',
   'gatewayRestoringBundledVersion': '正在恢復內建版本',
   'gatewayRestoreBundledConfirmTitle': '恢復 APK 內建的 3.23？',
@@ -475,6 +478,18 @@ const Map<String, String> appStringsZhHant = {
   'settingsNpmCacheClear': '立即清理 npm 快取',
   'settingsNpmCacheCleared': 'npm 快取已清理',
   'settingsNpmCacheClearFailed': 'npm 快取清理失敗',
+  'settingsRepairStateLockTitle': '修復狀態鎖',
+  'settingsRepairStateLockSubtitle':
+      '清除殘留的 Gateway / sqlite-maintenance 行程並清除卡住的 OpenClaw 狀態鎖',
+  'stateLockRepairConfirmTitle': '修復 OpenClaw 狀態鎖？',
+  'stateLockRepairConfirmBody':
+      '將先停止 Gateway 和殘留的維護行程，再呼叫 OpenClaw recover-lock 清除卡住的狀態鎖。不會刪除設定、工作階段或工作區資料。',
+  'stateLockRepairConfirmAction': '修復',
+  'stateLockRepairRunning': '正在修復狀態鎖…',
+  'stateLockRepairSucceeded': '狀態鎖已修復，可以重新啟動 Gateway。',
+  'stateLockRepairNothing': '沒有發現殘留的 Gateway 狀態鎖。',
+  'stateLockRepairUnsupported': '已清除殘留行程；目前 OpenClaw 版本不支援 recover-lock。',
+  'stateLockRepairFailed': '修復狀態鎖失敗：{error}',
   'settingsGeneral': '一般',
   'settingsAutoStart': '自動啟動網關',
   'settingsAutoStartSubtitle': '應用打開時自動啟動網關',
@@ -632,8 +647,7 @@ const Map<String, String> appStringsZhHant = {
       'Checking whether the QQ Bot plugin is installed...',
   'messagePlatformDetailQqbotPluginUnchecked':
       'QQ Bot plugin status has not been checked.',
-  'messagePlatformDetailQqbotPluginMissing':
-      'QQ Bot plugin is not installed.',
+  'messagePlatformDetailQqbotPluginMissing': 'QQ Bot plugin is not installed.',
   'messagePlatformDetailQqbotPluginInstalling':
       'Installing the QQ Bot plugin automatically...',
   'messagePlatformDetailQqbotPluginReady':

@@ -767,6 +767,19 @@ class _GatewayControlsState extends State<GatewayControls> {
                 ),
               ),
             ],
+            if (!OpenClawReleasePolicy.isVerifiedVersion(
+              selectedRelease.version,
+            )) ...[
+              const SizedBox(height: 6),
+              Text(
+                l10n.t('openClawVersionUnverifiedWarning'),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.error,
+                  fontWeight: FontWeight.w700,
+                  height: 1.3,
+                ),
+              ),
+            ],
             if (selectedRelease.nodeValidationStatus ==
                 OpenClawNodeValidationStatus.unsupported) ...[
               const SizedBox(height: 6),
