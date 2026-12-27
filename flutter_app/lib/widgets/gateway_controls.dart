@@ -11,6 +11,7 @@ import '../models/openclaw_version_policy.dart';
 import '../providers/gateway_provider.dart';
 import '../screens/logs_screen.dart';
 import '../screens/web_dashboard_screen.dart';
+import '../services/bundled_runtime_service.dart';
 import '../services/dashboard_url_resolver.dart';
 import '../services/install_status_message_formatter.dart';
 import '../services/openclaw_version_service.dart';
@@ -34,6 +35,7 @@ class _GatewayControlsState extends State<GatewayControls> {
   final _versionService = OpenClawVersionService();
 
   String? _installedVersion;
+  String? _bundledVersion;
   OpenClawReleaseInfo? _latestRelease;
   OpenClawReleaseInfo? _selectedRelease;
   List<OpenClawReleaseInfo> _availableReleases = const [];
@@ -78,9 +80,15 @@ class _GatewayControlsState extends State<GatewayControls> {
 
     try {
       final version = await _versionService.readInstalledVersion();
+      String? bundledVersion;
+      try {
+        final manifest = await BundledRuntimeService().loadManifest();
+        bundledVersion = manifest.openclawVersion;
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _installedVersion = version;
+        _bundledVersion = bundledVersion;
       });
     } finally {
       if (mounted) {
@@ -295,6 +303,7 @@ class _GatewayControlsState extends State<GatewayControls> {
             _isBundledRelease(selectedRelease)
                 ? 'gatewayRestoreBundledConfirmTitle'
                 : 'gatewayInstallVersionConfirmTitle',
+            {'version': selectedRelease.version},
           ),
         ),
         content: Text(
@@ -1004,7 +1013,11 @@ class _GatewayControlsState extends State<GatewayControls> {
   }
 
   bool _isBundledRelease(OpenClawReleaseInfo? release) {
-    return release?.version == OpenClawReleasePolicy.stableVersion;
+    final bundledVersion = _bundledVersion?.trim();
+    final expected = bundledVersion != null && bundledVersion.isNotEmpty
+        ? bundledVersion
+        : OpenClawReleasePolicy.stableVersion;
+    return release?.version == expected;
   }
 
   Widget _buildVersionRefreshAction(

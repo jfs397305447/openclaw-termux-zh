@@ -15,26 +15,39 @@ enum OpenClawNodeValidationStatus {
 /// OpenClaw 版本通道固定策略，避免网络失败时改变默认稳定版本。
 class OpenClawReleasePolicy {
   static const String minimumVisibleVersion = '2026.3.13';
-  static const String stableVersion = '2026.3.23';
-  static const String knownLatestVersion = '2026.7.1';
-  static const String stableNodeRequirement = '>=22.16.0';
+  static const String stableVersion = '2026.12.21';
+  static const String knownLatestVersion = '2026.12.21';
+  static const String stableNodeRequirement = '>=24.16.0 <25 || >=26.1.0';
 
   /// 仅这些版本经过本应用验证，可标记为推荐；在线 npm latest 不会自动晋升。
   static const Set<String> verifiedVersions = {
     '2026.3.13',
+    '2026.3.23',
+    '2026.7.1',
     stableVersion,
-    knownLatestVersion,
   };
 
   static bool isVerifiedVersion(String version) =>
       verifiedVersions.contains(version.trim());
 
-  /// 高于已验证最新版本的在线版本（如 2026.12.x）：proot 环境下未经测试，
-  /// 可能更改配置结构或锁机制，不应默认推荐。
+  /// 高于已验证最新版本的在线版本：proot 环境下未经测试，可能更改配置结构
+  /// 或锁机制，不应默认推荐。
   static bool isUnverifiedNewerVersion(String version) {
     final normalized = version.trim();
     if (normalized.isEmpty) return false;
     return compareVersions(normalized, knownLatestVersion) > 0;
+  }
+
+  /// npm `engines.node` requirement for a known OpenClaw release line.
+  static String nodeRequirementFor(String version) {
+    final normalized = version.trim();
+    if (compareVersions(normalized, '2026.12.0') >= 0) {
+      return stableNodeRequirement;
+    }
+    if (compareVersions(normalized, '2026.7.0') >= 0) {
+      return '>=22.22.3 <23 || >=24.15.0 <25 || >=25.9.0';
+    }
+    return '>=22.16.0';
   }
 
   static OpenClawReleaseChannel channelFor(

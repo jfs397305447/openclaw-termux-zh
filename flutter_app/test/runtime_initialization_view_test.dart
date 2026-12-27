@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openclaw/models/runtime_initialization_view.dart';
 import 'package:openclaw/models/setup_state.dart';
 import 'package:openclaw/screens/runtime_welcome_screen.dart';
+import 'package:openclaw/services/bundled_runtime_service.dart';
 
 void main() {
   test('default initialization stages hide implementation details', () {
@@ -32,15 +33,20 @@ void main() {
   });
 
   testWidgets('first-run welcome requires explicit agreement', (tester) async {
+    final manifest = await BundledRuntimeService().loadManifest();
     await tester.pumpWidget(
       const MaterialApp(
         locale: Locale('en'),
         home: RuntimeWelcomeScreen(),
       ),
     );
+    await tester.pumpAndSettle();
 
     expect(find.text('Welcome to OpenClaw'), findsOneWidget);
-    expect(find.textContaining('OpenClaw 2026.3.23'), findsOneWidget);
+    expect(
+      find.textContaining('OpenClaw ${manifest.openclawVersion}'),
+      findsOneWidget,
+    );
     final continueButton = tester.widget<FilledButton>(
       find.widgetWithText(FilledButton, 'Agree and continue'),
     );

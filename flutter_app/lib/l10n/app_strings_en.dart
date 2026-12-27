@@ -325,7 +325,7 @@ const Map<String, String> appStringsEn = {
   'openClawVersionLatest': 'Latest',
   'openClawVersionUnverified': 'Unverified',
   'openClawVersionUnverifiedWarning':
-      'This version has not been verified with this app. Newer releases (especially after 2026.8) may change config schemas or lock behavior and may fail to start under proot. Prefer verified versions and back up your data first.',
+      'This version has not been verified with this app. Unverified newer releases may change config schemas or lock behavior and may fail to start under proot. Prefer verified versions and back up your data first.',
   'openClawNodeRuntimeUnsupported':
       'No validated Node.js runtime on this device satisfies this release\'s engines requirement, so it cannot be installed.',
   'gatewayLatestVersionLabel': 'Latest Release',
@@ -353,7 +353,7 @@ const Map<String, String> appStringsEn = {
   'gatewayInstallSelectedVersion': 'Install Selected',
   'gatewayRestoreBundledVersion': 'Restore bundled version',
   'gatewayRestoringBundledVersion': 'Restoring bundled version',
-  'gatewayRestoreBundledConfirmTitle': 'Restore bundled 3.23?',
+  'gatewayRestoreBundledConfirmTitle': 'Restore bundled {version}?',
   'gatewayRestoreBundledConfirmBody':
       'Current: {current} ({currentChannel})\nTarget: {selected} ({selectedChannel})\n\nFiles will be read directly from the APK without a network download or npm install. Existing configuration, agents, workspace, memory, and skills are preserved. Continue?',
   'gatewayApplyingVersion': 'Installing...',

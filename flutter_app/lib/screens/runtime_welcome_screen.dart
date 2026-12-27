@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../models/openclaw_version_policy.dart';
+import '../services/bundled_runtime_service.dart';
 import '../services/preferences_service.dart';
 import 'runtime_initialization_screen.dart';
 
@@ -13,8 +15,25 @@ class RuntimeWelcomeScreen extends StatefulWidget {
 class _RuntimeWelcomeScreenState extends State<RuntimeWelcomeScreen> {
   bool _accepted = false;
   bool _saving = false;
+  String _bundledOpenClawVersion = OpenClawReleasePolicy.stableVersion;
 
   bool get _isChinese => Localizations.localeOf(context).languageCode == 'zh';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBundledVersion();
+  }
+
+  Future<void> _loadBundledVersion() async {
+    try {
+      final manifest = await BundledRuntimeService().loadManifest();
+      if (!mounted || manifest.openclawVersion.trim().isEmpty) return;
+      setState(() {
+        _bundledOpenClawVersion = manifest.openclawVersion.trim();
+      });
+    } catch (_) {}
+  }
 
   Future<void> _continue() async {
     if (!_accepted || _saving) return;
@@ -37,8 +56,8 @@ class _RuntimeWelcomeScreenState extends State<RuntimeWelcomeScreen> {
             ? 'OpenClaw 会在应用私有目录中创建本地运行环境和配置。APK 不预置 API Key、账号凭据或个人数据。你后续填写的模型服务密钥仅用于所选服务配置，请自行了解对应服务的隐私政策。'
             : 'OpenClaw creates its runtime and configuration in app-private storage. The APK contains no API keys, account credentials, or personal data. Credentials you add later are used for your selected model service; review that provider’s privacy policy separately.')
         : (_isChinese
-            ? '应用会从安装包在本机部署 OpenClaw 2026.3.23，首次准备可能需要几分钟。请保持应用在前台，并确保至少有 1 GB 可用空间。完成后可在首页配置 AI 提供商，后续版本升级由版本管理功能处理。'
-            : 'The app deploys OpenClaw 2026.3.23 locally from the installation package. Initial preparation may take several minutes. Keep the app in the foreground and ensure at least 1 GB of free space. Configure an AI provider from the dashboard afterward; later upgrades are handled by version management.');
+            ? '应用会从安装包在本机部署 OpenClaw $_bundledOpenClawVersion，首次准备可能需要几分钟。请保持应用在前台，并确保至少有 1 GB 可用空间。完成后可在首页配置 AI 提供商，后续版本升级由版本管理功能处理。'
+            : 'The app deploys OpenClaw $_bundledOpenClawVersion locally from the installation package. Initial preparation may take several minutes. Keep the app in the foreground and ensure at least 1 GB of free space. Configure an AI provider from the dashboard afterward; later upgrades are handled by version management.');
     return showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -103,8 +122,8 @@ class _RuntimeWelcomeScreenState extends State<RuntimeWelcomeScreen> {
                       Expanded(
                         child: Text(
                           _isChinese
-                              ? '核心组件已包含在安装包中，默认安装 OpenClaw 2026.3.23。'
-                              : 'Core components are included in the app package. OpenClaw 2026.3.23 is installed by default.',
+                              ? '核心组件已包含在安装包中，默认安装 OpenClaw $_bundledOpenClawVersion。'
+                              : 'Core components are included in the app package. OpenClaw $_bundledOpenClawVersion is installed by default.',
                         ),
                       ),
                     ],

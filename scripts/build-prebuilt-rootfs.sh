@@ -15,8 +15,8 @@ USE_DOCKER=0
 NO_DOCKER=0
 PACKAGES=(ca-certificates git python3 make g++ curl wget)
 NODE_VERSION="${NODE_VERSION:-24.24.0}"
-OPENCLAW_VERSION="${OPENCLAW_VERSION:-2026.3.23}"
-RUNTIME_REVISION="${RUNTIME_REVISION:-2}"
+OPENCLAW_VERSION="${OPENCLAW_VERSION:-2026.12.21}"
+RUNTIME_REVISION="${RUNTIME_REVISION:-3}"
 MINIMUM_FREE_SPACE_BYTES="${MINIMUM_FREE_SPACE_BYTES:-1073741824}"
 
 usage() {
@@ -97,6 +97,11 @@ case "$ARCH" in
     ;;
 esac
 
+if [[ "$ARCH" != "arm64" ]]; then
+  echo "Only arm64 is supported for the bundled runtime manifest (got: $ARCH)." >&2
+  exit 2
+fi
+
 MIRROR="${MIRROR:-$DEFAULT_MIRROR}"
 BASE_NAME="ubuntu-base-${UBUNTU_VERSION}-base-${ROOTFS_ARCH}.tar.gz"
 BASE_URL="https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/$BASE_NAME"
@@ -142,6 +147,9 @@ if [[ "$USE_DOCKER" == "1" && "$NO_DOCKER" != "1" ]]; then
     -w /work \
     -e CODENAME="$CODENAME" \
     -e UBUNTU_VERSION="$UBUNTU_VERSION" \
+    -e NODE_VERSION="$NODE_VERSION" \
+    -e OPENCLAW_VERSION="$OPENCLAW_VERSION" \
+    -e RUNTIME_REVISION="$RUNTIME_REVISION" \
     -e OPENCLAW_ROOTFS_CACHE=/tmp/openclaw-rootfs-cache \
     -e OPENCLAW_ROOTFS_WORKDIR=/tmp/openclaw-prebuilt-rootfs \
     ubuntu:24.04 \
@@ -341,7 +349,12 @@ run_root chmod 755 \
 echo "==> Verifying complete runtime"
 chroot_run node --version
 chroot_run npm --version
-chroot_run openclaw --version
+INSTALLED_OPENCLAW_VERSION="$(chroot_run openclaw --version | tr -d '\r' | sed 's/^[vV]//' | awk 'NR==1{print $1}')"
+echo "    openclaw --version: ${INSTALLED_OPENCLAW_VERSION:-unknown}"
+if [[ "$INSTALLED_OPENCLAW_VERSION" != "$OPENCLAW_VERSION" ]]; then
+  echo "OpenClaw version mismatch: expected $OPENCLAW_VERSION, got ${INSTALLED_OPENCLAW_VERSION:-unknown}" >&2
+  exit 1
+fi
 
 echo "==> Cleaning rootfs"
 chroot_run apt-get clean
@@ -429,3 +442,16 @@ EOF
 echo "==> Done: $OUTPUT_PATH"
 echo "==> SHA-256: $ARCHIVE_SHA256"
 echo "==> Manifest: $MANIFEST_PATH"
+
+echo "==> Removing stale runtime archives for $ROOTFS_ARCH"
+shopt -s nullglob
+for stale in \
+  "$RUNTIME_ASSET_DIR"/openclaw-runtime-*-"${ROOTFS_ARCH}".tar.gz \
+  "$RUNTIME_ASSET_DIR"/openclaw-runtime-*-"${ROOTFS_ARCH}".tar.gz.sha256; do
+  if [[ "$stale" == "$OUTPUT_PATH" || "$stale" == "$SHA_PATH" ]]; then
+    continue
+  fi
+  echo "    Removing: $(basename "$stale")"
+  rm -f "$stale"
+done
+shopt -u nullglob

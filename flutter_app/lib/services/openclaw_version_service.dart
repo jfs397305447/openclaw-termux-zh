@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import '../constants.dart';
 import '../models/openclaw_install_options.dart';
 import '../models/openclaw_version_policy.dart';
+import '../models/runtime_manifest.dart';
 import 'bundled_runtime_service.dart';
 import 'native_bridge.dart';
 import 'proot_dns_service.dart';
@@ -516,12 +517,16 @@ class OpenClawVersionService {
       ),
     );
 
-    // 只有已验证的最新版本才获得 Experimental/推荐通道；在线 npm latest
-    // 即使更新（如 2026.12.x）也只作为历史版本列出，并标记为未验证。
+    // 只有已验证的最新版本才获得 Experimental/推荐通道；当 stable 与
+    // knownLatest 相同时不存在独立的 Experimental 通道。在线 npm latest
+    // 即使更新也只作为历史版本列出，并标记为未验证。
+    const knownLatest = OpenClawReleasePolicy.knownLatestVersion;
     final experimentalVersion =
-        releasesByVersion.containsKey(OpenClawReleasePolicy.knownLatestVersion)
-            ? OpenClawReleasePolicy.knownLatestVersion
-            : null;
+        knownLatest == OpenClawReleasePolicy.stableVersion
+            ? null
+            : releasesByVersion.containsKey(knownLatest)
+                ? knownLatest
+                : null;
     final orderedVersions = OpenClawReleasePolicy.orderVersions(
       releasesByVersion.keys,
       experimentalVersion: experimentalVersion,
@@ -838,72 +843,14 @@ exit 0
           phase: 'packageInstalled',
           detailsJson: jsonEncode({'installedVersion': installedVersion}),
         );
-        var doctorLintCompleted = false;
-        var doctorFixApplied = false;
-        String? doctorFixSkippedReason;
-        if (compareVersions(normalizedVersion, '2026.7.0') >= 0) {
-          final preDoctorContent = await NativeBridge.readRootfsFile(
-            'root/.openclaw/openclaw.json',
-          );
-          final preDoctorConfig = UpgradeConfigGuard.decodeObject(
-            preDoctorContent,
-          );
-          final normalizedPreDoctor =
-              UpgradeConfigGuard.normalizeForTargetVersion(
-            UpgradeConfigGuard.normalizeProviderConfiguration(
-              preDoctorConfig,
-            ),
-            normalizedVersion,
-          );
-          if (jsonEncode(normalizedPreDoctor) != jsonEncode(preDoctorConfig)) {
-            await NativeBridge.writeRootfsFile(
-              'root/.openclaw/openclaw.json',
-              const JsonEncoder.withIndent('  ').convert(normalizedPreDoctor),
-            );
-          }
-          var hardlinkSupported = true;
-          if (doctorFixRequiresRealHardlinks(normalizedVersion)) {
-            hardlinkSupported = await detectHardlinkSupport();
-          }
-          _emitProgress(
-            onProgress,
-            progress: 0.97,
-            message: 'Checking migrated configuration...',
-          );
-          final lintOutput = await NativeBridge.runInProot(
-            "set +e; doctor_output=\$(NODE_OPTIONS='--require "
-            "/root/.openclaw/bionic-bypass.js' openclaw doctor --lint "
-            "--json 2>&1); doctor_status=\$?; printf '%s\\n' "
-            '"\$doctor_output"; if [ "\$doctor_status" -gt 1 ]; then '
-            'exit "\$doctor_status"; fi',
-            timeout: 180,
-          );
-          doctorLintCompleted = true;
-          final needsFix = UpgradeConfigGuard.doctorNeedsFix(lintOutput);
-          if (needsFix) {
-            if (!hardlinkSupported) {
-              // proot --link2symlink turns OpenClaw's hardlink publication
-              // into symlinks; doctor --fix migrations then fail while
-              // creating/verifying pre-migration SQLite backups. Keep the
-              // app-level upgrade transaction snapshot and skip the repair.
-              doctorFixSkippedReason = 'hardlink-unsupported';
-              _emitProgress(
-                onProgress,
-                progress: 0.975,
-                message: 'Skipping OpenClaw doctor auto-repair...',
-                detail: 'Hard links are emulated under proot; '
-                    'using the app upgrade snapshot instead.',
-              );
-            } else {
-              await NativeBridge.runInProot(
-                "NODE_OPTIONS='--require /root/.openclaw/bionic-bypass.js' "
-                'openclaw doctor --fix --non-interactive --yes',
-                timeout: 300,
-              );
-              doctorFixApplied = true;
-            }
-          }
-        }
+        final doctorResult = await _runDoctorChecks(
+          normalizedVersion,
+          onProgress: onProgress,
+          normalizeConfigBefore: true,
+        );
+        final doctorLintCompleted = doctorResult.lintCompleted;
+        final doctorFixApplied = doctorResult.fixApplied;
+        final doctorFixSkippedReason = doctorResult.fixSkippedReason;
         await NativeBridge.updateOpenClawUpgrade(
           id: upgradeTransactionId,
           phase: 'doctorChecked',
@@ -983,10 +930,10 @@ exit 0
         );
         upgradeCommitted = true;
       }
-      // Keep the downloaded version archive. A later 3.23 -> 7.x switch can
-      // reuse it without downloading the same OpenClaw release again. npm's
-      // cache only stores dependency artifacts; it is not a replacement for
-      // this top-level package archive.
+      // Keep the downloaded version archive. A later switch back to this
+      // release can reuse it without downloading the same OpenClaw package
+      // again. npm's cache only stores dependency artifacts; it is not a
+      // replacement for this top-level package archive.
       try {
         await NativeBridge.trimNpmCache();
       } catch (_) {}
@@ -1005,6 +952,94 @@ exit 0
     } finally {
       await logSubscription?.cancel();
     }
+  }
+
+  /// Normalizes config for the target version, runs read-only doctor lint and
+  /// (when hardlinks are available) doctor auto-repair. Shared by the online
+  /// upgrade path and the bundled package restore path.
+  Future<({bool lintCompleted, bool fixApplied, String? fixSkippedReason})>
+      _runDoctorChecks(
+    String targetVersion, {
+    OpenClawInstallProgressCallback? onProgress,
+    required bool normalizeConfigBefore,
+    double progress = 0.97,
+  }) async {
+    var lintCompleted = false;
+    var fixApplied = false;
+    String? fixSkippedReason;
+    if (compareVersions(targetVersion, '2026.7.0') < 0) {
+      return (
+        lintCompleted: lintCompleted,
+        fixApplied: fixApplied,
+        fixSkippedReason: fixSkippedReason,
+      );
+    }
+
+    if (normalizeConfigBefore) {
+      final preDoctorContent = await NativeBridge.readRootfsFile(
+        'root/.openclaw/openclaw.json',
+      );
+      final preDoctorConfig = UpgradeConfigGuard.decodeObject(
+        preDoctorContent,
+      );
+      final normalizedPreDoctor = UpgradeConfigGuard.normalizeForTargetVersion(
+        UpgradeConfigGuard.normalizeProviderConfiguration(preDoctorConfig),
+        targetVersion,
+      );
+      if (jsonEncode(normalizedPreDoctor) != jsonEncode(preDoctorConfig)) {
+        await NativeBridge.writeRootfsFile(
+          'root/.openclaw/openclaw.json',
+          const JsonEncoder.withIndent('  ').convert(normalizedPreDoctor),
+        );
+      }
+    }
+
+    var hardlinkSupported = true;
+    if (doctorFixRequiresRealHardlinks(targetVersion)) {
+      hardlinkSupported = await detectHardlinkSupport();
+    }
+    _emitProgress(
+      onProgress,
+      progress: progress,
+      message: 'Checking migrated configuration...',
+    );
+    final lintOutput = await NativeBridge.runInProot(
+      "set +e; doctor_output=\$(NODE_OPTIONS='--require "
+      "/root/.openclaw/bionic-bypass.js' openclaw doctor --lint "
+      "--json 2>&1); doctor_status=\$?; printf '%s\\n' "
+      '"\$doctor_output"; if [ "\$doctor_status" -gt 1 ]; then '
+      'exit "\$doctor_status"; fi',
+      timeout: 180,
+    );
+    lintCompleted = true;
+    if (UpgradeConfigGuard.doctorNeedsFix(lintOutput)) {
+      if (!hardlinkSupported) {
+        // proot --link2symlink turns OpenClaw's hardlink publication into
+        // symlinks; doctor --fix migrations then fail while creating or
+        // verifying pre-migration SQLite backups. Keep the app-level upgrade
+        // transaction snapshot and skip the repair.
+        fixSkippedReason = 'hardlink-unsupported';
+        _emitProgress(
+          onProgress,
+          progress: progress + 0.005,
+          message: 'Skipping OpenClaw doctor auto-repair...',
+          detail: 'Hard links are emulated under proot; '
+              'using the app upgrade snapshot instead.',
+        );
+      } else {
+        await NativeBridge.runInProot(
+          "NODE_OPTIONS='--require /root/.openclaw/bionic-bypass.js' "
+          'openclaw doctor --fix --non-interactive --yes',
+          timeout: 300,
+        );
+        fixApplied = true;
+      }
+    }
+    return (
+      lintCompleted: lintCompleted,
+      fixApplied: fixApplied,
+      fixSkippedReason: fixSkippedReason,
+    );
   }
 
   /// Best-effort normalization of openclaw.json for the restored target
@@ -1028,6 +1063,41 @@ exit 0
     } catch (_) {
       // Missing or unparsable config is handled by OpenClaw startup/doctor.
     }
+  }
+
+  /// Ensures the installed Node runtime is at least the Node version shipped
+  /// with the bundled runtime manifest before restoring a bundled OpenClaw
+  /// package onto an older rootfs.
+  Future<void> _ensureBundledNodeRuntime(
+    RuntimeManifest manifest, {
+    OpenClawInstallProgressCallback? onProgress,
+  }) async {
+    final requiredNode = manifest.nodeVersion.trim();
+    if (requiredNode.isNotEmpty) {
+      final installedRuntime = await readInstalledNodeRuntime();
+      final installedVersion = installedRuntime.version?.trim() ?? '';
+      if (installedVersion.isEmpty ||
+          compareVersions(installedVersion, requiredNode) < 0) {
+        _emitProgress(
+          onProgress,
+          progress: 0.06,
+          message: 'Updating Node.js to $requiredNode...',
+        );
+        await _installNodeRuntime(
+          requiredNode,
+          onProgress: onProgress,
+          progressStart: 0.06,
+          progressEnd: 0.20,
+        );
+      }
+      return;
+    }
+    await ensureNodeRequirement(
+      OpenClawReleasePolicy.nodeRequirementFor(manifest.openclawVersion),
+      onProgress: onProgress,
+      progressStart: 0.06,
+      progressEnd: 0.20,
+    );
   }
 
   Future<bool> _canRestoreBundledVersion(String version) async {
@@ -1063,6 +1133,7 @@ exit 0
       } catch (_) {}
 
       await NativeBridge.recoverInterruptedRootfsInstall();
+      await _ensureBundledNodeRuntime(manifest, onProgress: onProgress);
       final sourceVersion = await readInstalledVersion();
       if (sourceVersion == null || sourceVersion.isEmpty) {
         throw Exception('Current OpenClaw version is unavailable');
@@ -1095,6 +1166,9 @@ exit 0
       );
 
       await NativeBridge.createBinWrappers('openclaw', force: true);
+      try {
+        await NativeBridge.installBionicBypass();
+      } catch (_) {}
       final restoredVersion = await readInstalledVersion();
       if (!isSameVersion(
         installedVersion: restoredVersion,
@@ -1111,6 +1185,27 @@ exit 0
         id: transactionId,
         phase: 'packageInstalled',
         detailsJson: jsonEncode({'installedVersion': restoredVersion}),
+      );
+      final doctorResult = await _runDoctorChecks(
+        restoredVersion ?? version,
+        onProgress: onProgress,
+        normalizeConfigBefore: false,
+        progress: 0.93,
+      );
+      await NativeBridge.updateOpenClawUpgrade(
+        id: transactionId,
+        phase: 'doctorChecked',
+        detailsJson: jsonEncode({
+          'doctorLintCompleted': doctorResult.lintCompleted,
+          'doctorFixApplied': doctorResult.fixApplied,
+          if (doctorResult.fixSkippedReason != null)
+            'doctorFixSkippedReason': doctorResult.fixSkippedReason,
+        }),
+      );
+      await NativeBridge.runInProot(
+        "NODE_OPTIONS='--require /root/.openclaw/bionic-bypass.js' "
+        'openclaw config validate --json',
+        timeout: 180,
       );
       final validation = await NativeBridge.validateOpenClawUpgrade(
         transactionId,
@@ -1131,6 +1226,10 @@ exit 0
           'sourceVersion': sourceVersion,
           'targetVersion': restoredVersion,
           'source': 'bundled-runtime-package',
+          'doctorLintCompleted': doctorResult.lintCompleted,
+          'doctorFixApplied': doctorResult.fixApplied,
+          if (doctorResult.fixSkippedReason != null)
+            'doctorFixSkippedReason': doctorResult.fixSkippedReason,
         }),
       );
       transactionId = null;

@@ -1,5 +1,13 @@
 # Changelog
 
+## 未发布 - 内置 OpenClaw 2026.12.21（待重建 runtime 归档）
+
+- **内置 OpenClaw 升级**：内置离线运行环境目标版本从 `2026.3.23` 切换为 `2026.12.21`，默认安装与恢复内置版本改为 `2026.12.21`；需在 Linux/Docker 上执行 `scripts/build-prebuilt-rootfs.sh` 重新生成 runtime 归档与 manifest 后生效。
+- **Node.js**：保持 `24.24.0`，满足 OpenClaw 2026.12.21 的 `engines.node`（`>=24.16.0 <25 || >=26.1.0`）与 SQLite WAL 要求。
+- **内置版本识别**：网关版本卡片、欢迎页与环境恢复页按 `runtime-manifest.json` 显示实际内置版本；恢复内置版本时补充 Node 版本检查、配置校验与 doctor 检查。
+- **doctor 自动修复降级**：OpenClaw 2026.10+ 在 proot `--link2symlink` 下硬链接不可用时跳过 `doctor --fix`，依赖应用升级事务快照。
+- **构建脚本**：`build-prebuilt-rootfs.sh` 支持透传 `OPENCLAW_VERSION` / `NODE_VERSION` / `RUNTIME_REVISION` 到 Docker 构建容器，校验 `openclaw --version` 与目标版本一致，并在重建后清理旧的同架构 runtime 归档。
+
 ## v3.0.1 - AI 配置、消息平台安装流程与本地模型修复
 
 ### 关键改动

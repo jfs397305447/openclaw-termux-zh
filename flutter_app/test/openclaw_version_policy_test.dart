@@ -23,7 +23,7 @@ void main() {
     );
   });
 
-  test('3.13、3.23 和当前最新 7.1 显示推荐标签', () {
+  test('3.13、3.23 和 12.21 显示推荐标签', () {
     final l10n = AppLocalizations(const Locale('zh'));
 
     expect(
@@ -35,6 +35,10 @@ void main() {
       '2026.3.23 (推荐)',
     );
     expect(
+      formatOpenClawReleaseLabel(l10n, '2026.12.21'),
+      '2026.12.21 (推荐)',
+    );
+    expect(
       formatOpenClawReleaseLabel(
         l10n,
         '2026.7.1',
@@ -44,12 +48,27 @@ void main() {
     );
   });
 
+  test('bundled restore confirm title uses the selected version', () {
+    final zh = AppLocalizations(const Locale('zh'));
+    final en = AppLocalizations(const Locale('en'));
+
+    expect(
+      zh.t('gatewayRestoreBundledConfirmTitle', {'version': '2026.12.21'}),
+      '恢复 APK 内置的 2026.12.21？',
+    );
+    expect(
+      en.t('gatewayRestoreBundledConfirmTitle', {'version': '2026.12.21'}),
+      'Restore bundled 2026.12.21?',
+    );
+  });
+
   group('OpenClawReleasePolicy', () {
     test('offline catalog always exposes Stable as the default', () {
-      expect(OpenClawReleasePolicy.stableVersion, '2026.3.23');
+      expect(OpenClawReleasePolicy.stableVersion, '2026.12.21');
+      expect(OpenClawReleasePolicy.knownLatestVersion, '2026.12.21');
       expect(
         OpenClawReleasePolicy.orderVersions(const []),
-        const ['2026.3.23'],
+        const ['2026.12.21'],
       );
     });
 
@@ -61,14 +80,16 @@ void main() {
             '2026.7.1-1',
             '2026.7.1-2',
             '2026.3.23',
+            '2026.12.21',
             '2026.7.1-2',
           ],
           experimentalVersion: '2026.7.1-2',
         ),
         const [
-          '2026.3.23',
+          '2026.12.21',
           '2026.7.1-2',
           '2026.7.1-1',
+          '2026.3.23',
           '2026.3.13',
         ],
       );
@@ -77,7 +98,7 @@ void main() {
     test('classifies only pinned versions as Stable or Experimental', () {
       expect(
         OpenClawReleasePolicy.channelFor(
-          '2026.3.23',
+          '2026.12.21',
           experimentalVersion: '2026.7.1-2',
         ),
         OpenClawReleaseChannel.stable,
@@ -91,10 +112,68 @@ void main() {
       );
       expect(
         OpenClawReleasePolicy.channelFor(
+          '2026.3.23',
+          experimentalVersion: '2026.7.1-2',
+        ),
+        OpenClawReleaseChannel.historical,
+      );
+      expect(
+        OpenClawReleasePolicy.channelFor(
           '2026.3.13',
           experimentalVersion: '2026.7.1-2',
         ),
         OpenClawReleaseChannel.historical,
+      );
+    });
+
+    test('stable and known latest expose no separate experimental slot', () {
+      final catalog = OpenClawVersionService.buildReleaseCatalog(
+        availableReleases: const [
+          OpenClawReleaseInfo(
+            version: '2026.12.21',
+            nodeRequirement: '>=24.16.0 <25 || >=26.1.0',
+          ),
+        ],
+        latestRelease: const OpenClawReleaseInfo(
+          version: '2026.12.21',
+          nodeRequirement: '>=24.16.0 <25 || >=26.1.0',
+        ),
+        arch: 'aarch64',
+      );
+
+      expect(catalog.stableRelease.version, '2026.12.21');
+      expect(catalog.experimentalRelease, isNull);
+      expect(
+        catalog.stableRelease.nodeValidationStatus,
+        OpenClawNodeValidationStatus.verified,
+      );
+      expect(OpenClawReleasePolicy.isVerifiedVersion('2026.12.21'), isTrue);
+      expect(
+        OpenClawReleasePolicy.isUnverifiedNewerVersion('2026.12.21'),
+        isFalse,
+      );
+    });
+
+    test('node requirements follow the OpenClaw release line', () {
+      final stableRequirement = NodeVersionRequirement.parse(
+        OpenClawReleasePolicy.stableNodeRequirement,
+      );
+      expect(stableRequirement.allows('24.24.0'), isTrue);
+      expect(stableRequirement.allows('26.1.0'), isTrue);
+      expect(stableRequirement.allows('24.15.9'), isFalse);
+      expect(stableRequirement.allows('25.0.0'), isFalse);
+      expect(stableRequirement.allows('22.22.2'), isFalse);
+      expect(
+        OpenClawReleasePolicy.nodeRequirementFor('2026.12.21'),
+        OpenClawReleasePolicy.stableNodeRequirement,
+      );
+      expect(
+        OpenClawReleasePolicy.nodeRequirementFor('2026.7.1'),
+        '>=22.22.3 <23 || >=24.15.0 <25 || >=25.9.0',
+      );
+      expect(
+        OpenClawReleasePolicy.nodeRequirementFor('2026.3.23'),
+        '>=22.16.0',
       );
     });
 
@@ -249,18 +328,19 @@ void main() {
   });
 
   group('OpenClawVersionService catalog', () {
-    test('online catalog marks the newest formal release as latest', () async {
+    test('online catalog exposes 2026.12.21 as the default stable release',
+        () async {
       final client = MockClient((request) async {
         if (request.url.path.endsWith('/latest')) {
           return http.Response(
             jsonEncode({
-              'version': '2026.7.1-2',
+              'version': '2026.12.21',
               'engines': {
-                'node': '>=22.22.3 <23 || >=24.15.0 <25 || >=25.9.0',
+                'node': '>=24.16.0 <25 || >=26.1.0',
               },
               'dist': {
-                'unpackedSize': 123456,
-                'tarball': 'https://example.test/openclaw-2026.7.1-2.tgz',
+                'unpackedSize': 256394632,
+                'tarball': 'https://example.test/openclaw-2026.12.21.tgz',
               },
             }),
             200,
@@ -278,17 +358,15 @@ void main() {
                   'version': '2026.3.23',
                   'engines': {'node': '>=22.16.0'},
                 },
-                '2026.7.1-2': {
-                  'version': '2026.7.1-2',
-                  'engines': {
-                    'node': '>=22.22.3 <23 || >=24.15.0 <25 || >=25.9.0',
-                  },
-                },
                 '2026.7.1': {
                   'version': '2026.7.1',
                   'engines': {
                     'node': '>=22.22.3 <23 || >=24.15.0 <25 || >=25.9.0',
                   },
+                },
+                '2026.12.21': {
+                  'version': '2026.12.21',
+                  'engines': {'node': '>=24.16.0 <25 || >=26.1.0'},
                 },
               },
             }),
@@ -305,16 +383,13 @@ void main() {
       expect(catalog.warning, isNull);
       expect(
         catalog.releases.map((release) => release.version).take(3),
-        const ['2026.3.23', '2026.7.1', '2026.7.1-2'],
+        const ['2026.12.21', '2026.7.1', '2026.3.23'],
       );
+      expect(catalog.stableRelease.version, '2026.12.21');
       expect(catalog.stableRelease.channel, OpenClawReleaseChannel.stable);
+      expect(catalog.experimentalRelease, isNull);
       expect(
-        catalog.experimentalRelease?.channel,
-        OpenClawReleaseChannel.experimental,
-      );
-      expect(catalog.experimentalRelease?.version, '2026.7.1');
-      expect(
-        catalog.experimentalRelease?.nodeValidationStatus,
+        catalog.stableRelease.nodeValidationStatus,
         OpenClawNodeValidationStatus.verified,
       );
     });
@@ -335,7 +410,7 @@ void main() {
       expect(catalog.experimentalRelease, isNull);
       expect(
         catalog.releases.map((release) => release.version),
-        const ['2026.3.23', '2026.7.1-2'],
+        const ['2026.12.21', '2026.7.1-2'],
       );
       expect(
         catalog.stableRelease.nodeValidationStatus,
@@ -343,26 +418,24 @@ void main() {
       );
     });
 
-    test('armv7 catalog blocks latest when no validated Node runtime matches',
-        () {
+    test('armv7 catalog marks stable 2026.12.21 unsupported', () {
       final catalog = OpenClawVersionService.buildReleaseCatalog(
         availableReleases: const [
           OpenClawReleaseInfo(
-            version: '2026.7.1',
-            nodeRequirement: '>=22.22.3 <23 || >=24.15.0 <25 || >=25.9.0',
+            version: '2026.12.21',
+            nodeRequirement: '>=24.16.0 <25 || >=26.1.0',
           ),
         ],
-        latestRelease: const OpenClawReleaseInfo(
-          version: '2026.7.1',
-          nodeRequirement: '>=22.22.3 <23 || >=24.15.0 <25 || >=25.9.0',
-        ),
+        latestRelease: null,
         arch: 'armv7l',
       );
 
+      expect(catalog.stableRelease.version, '2026.12.21');
       expect(
-        catalog.experimentalRelease?.nodeValidationStatus,
+        catalog.stableRelease.nodeValidationStatus,
         OpenClawNodeValidationStatus.unsupported,
       );
+      expect(catalog.experimentalRelease, isNull);
       expect(
         OpenClawVersionService.nodeVersionSatisfiesRequirement(
           '23.0.0',
@@ -376,37 +449,34 @@ void main() {
       final catalog = OpenClawVersionService.buildReleaseCatalog(
         availableReleases: const [
           OpenClawReleaseInfo(
-            version: '2026.7.1',
-            nodeRequirement: '>=22.16.0',
+            version: '2026.12.21',
+            nodeRequirement: '>=24.16.0 <25 || >=26.1.0',
           ),
         ],
         latestRelease: const OpenClawReleaseInfo(
-          version: '2026.12.21',
-          nodeRequirement: '>=22.16.0',
+          version: '2027.1.1',
+          nodeRequirement: '>=24.16.0 <25 || >=26.1.0',
         ),
         arch: 'aarch64',
       );
 
-      expect(catalog.experimentalRelease?.version, '2026.7.1');
-      expect(
-        catalog.experimentalRelease?.channel,
-        OpenClawReleaseChannel.experimental,
-      );
+      expect(catalog.stableRelease.version, '2026.12.21');
+      expect(catalog.experimentalRelease, isNull);
       final newer = catalog.releases.firstWhere(
-        (release) => release.version == '2026.12.21',
+        (release) => release.version == '2027.1.1',
       );
       expect(newer.channel, OpenClawReleaseChannel.historical);
       expect(
-        catalog.releases.map((release) => release.version).take(3),
-        const ['2026.3.23', '2026.7.1', '2026.12.21'],
+        catalog.releases.map((release) => release.version).take(2),
+        const ['2026.12.21', '2027.1.1'],
       );
-      expect(OpenClawReleasePolicy.isVerifiedVersion('2026.12.21'), isFalse);
+      expect(OpenClawReleasePolicy.isVerifiedVersion('2027.1.1'), isFalse);
       expect(
-        OpenClawReleasePolicy.isUnverifiedNewerVersion('2026.12.21'),
+        OpenClawReleasePolicy.isUnverifiedNewerVersion('2027.1.1'),
         isTrue,
       );
       expect(
-        OpenClawReleasePolicy.isUnverifiedNewerVersion('2026.7.1'),
+        OpenClawReleasePolicy.isUnverifiedNewerVersion('2026.12.21'),
         isFalse,
       );
     });
@@ -417,26 +487,26 @@ void main() {
       expect(
         formatOpenClawReleaseLabel(
           l10n,
-          '2026.12.21',
+          '2027.1.1',
           channel: OpenClawReleaseChannel.experimental,
         ),
-        '2026.12.21 (未验证)',
+        '2027.1.1 (未验证)',
+      );
+      expect(
+        formatOpenClawReleaseLabel(l10n, '2027.1.1'),
+        '2027.1.1 (未验证)',
       );
       expect(
         formatOpenClawReleaseLabel(l10n, '2026.12.21'),
-        '2026.12.21 (未验证)',
+        '2026.12.21 (推荐)',
       );
       expect(
         formatOpenClawReleaseLabel(l10n, '2026.3.23'),
         '2026.3.23 (推荐)',
       );
       expect(
-        formatOpenClawReleaseLabel(
-          l10n,
-          '2026.7.1',
-          channel: OpenClawReleaseChannel.experimental,
-        ),
-        '2026.7.1 (最新 · 推荐)',
+        formatOpenClawReleaseLabel(l10n, '2026.7.1'),
+        '2026.7.1 (推荐)',
       );
     });
   });

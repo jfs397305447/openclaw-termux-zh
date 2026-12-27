@@ -177,10 +177,10 @@ const Map<String, String> appStringsJa = {
   'openClawVersionLatest': '最新',
   'openClawVersionUnverified': '未検証',
   'openClawVersionUnverifiedWarning':
-      'このバージョンは本アプリでの検証が済んでいません。特に 2026.8 以降の新版は設定スキーマやロック機構が変更され、proot 環境で起動できない場合があります。検証済みバージョンを優先し、事前にデータをバックアップしてください。',
+      'このバージョンは本アプリでの検証が済んでいません。未検証の新版は設定スキーマやロック機構が変更され、proot 環境で起動できない場合があります。検証済みバージョンを優先し、事前にデータをバックアップしてください。',
   'gatewayRestoreBundledVersion': '内蔵バージョンを復元',
   'gatewayRestoringBundledVersion': '内蔵バージョンを復元中',
-  'gatewayRestoreBundledConfirmTitle': 'APK 内蔵の 3.23 を復元しますか？',
+  'gatewayRestoreBundledConfirmTitle': 'APK 内蔵の {version} を復元しますか？',
   'gatewayRestoreBundledConfirmBody':
       '現在: {current}（{currentChannel}）\n対象: {selected}（{selectedChannel}）\n\nネットワークからのダウンロードや npm install は行わず、APK 内蔵ファイルを直接使用します。既存の設定、Agents、Workspace、Memory、スキルは保持されます。続行しますか？',
   'openClawNodeRuntimeUnsupported':

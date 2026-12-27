@@ -194,7 +194,7 @@ const Map<String, String> appStringsZhHans = {
   'openClawVersionLatest': '最新',
   'openClawVersionUnverified': '未验证',
   'openClawVersionUnverifiedWarning':
-      '该版本未经过本应用验证，尤其是 2026.8 之后的新版本可能更改配置结构或锁机制，在 proot 环境下可能无法启动。建议优先选择已验证版本，并先备份数据。',
+      '该版本未经过本应用验证，未验证的新版本可能更改配置结构或锁机制，在 proot 环境下可能无法启动。建议优先选择已验证版本，并先备份数据。',
   'openClawNodeRuntimeUnsupported':
       '当前设备没有满足该版本 Node.js engines 要求的已验证运行时，无法安装。',
   'gatewayLatestVersionLabel': '最新版本',
@@ -221,7 +221,7 @@ const Map<String, String> appStringsZhHans = {
   'gatewayInstallSelectedVersion': '安装所选版本',
   'gatewayRestoreBundledVersion': '恢复内置版本',
   'gatewayRestoringBundledVersion': '正在恢复内置版本',
-  'gatewayRestoreBundledConfirmTitle': '恢复 APK 内置的 3.23？',
+  'gatewayRestoreBundledConfirmTitle': '恢复 APK 内置的 {version}？',
   'gatewayRestoreBundledConfirmBody':
       '当前版本：{current}（{currentChannel}）\n目标版本：{selected}（{selectedChannel}）\n\n将直接读取 APK 内置文件，不会联网下载或运行 npm install。现有配置、Agents、Workspace、Memory 和技能会被保留。确认继续吗？',
   'gatewayApplyingVersion': '安装中...',

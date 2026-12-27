@@ -6,7 +6,7 @@
 
 目标是让用户安装 APK 后，无需理解 Ubuntu、RootFS、Node.js、npm 等技术概念，也无需在首次启动时下载大量文件或执行 `npm install`。用户只需同意协议，等待 App 在本地完成环境部署，即可进入首页配置 AI 提供商并开始使用。
 
-本方案默认内置 OpenClaw `2026.3.23`，后续版本仍通过现有版本管理能力升级。
+本方案默认内置 OpenClaw `2026.12.21`，后续版本仍通过现有版本管理能力升级。
 
 ## 2. 核心目标
 
@@ -69,8 +69,8 @@ APK
 ├── App 图标、字体和界面资源
 └── assets/runtime/
     ├── runtime-manifest.json
-    ├── openclaw-runtime-2026.3.23-arm64.tar.zst
-    └── openclaw-runtime-2026.3.23-arm64.tar.zst.sha256
+    ├── openclaw-runtime-2026.12.21-arm64.tar.gz
+    └── openclaw-runtime-2026.12.21-arm64.tar.gz.sha256
 ```
 
 不建议在完整版中同时内置以下三个相互重叠的资源：
@@ -93,7 +93,7 @@ OpenClaw 预构建 RootFS
 - CA 证书、Git、Python、编译工具和必要系统依赖。
 - 已验证的 Node.js ARM64 版本。
 - npm、Corepack 及 OpenClaw 所需依赖。
-- OpenClaw `2026.3.23`。
+- OpenClaw `2026.12.21`。
 - OpenClaw 命令入口和可靠的 wrapper。
 - Bionic Bypass。
 - PRoot 环境所需的 DNS、环境变量和启动脚本模板。
@@ -137,12 +137,12 @@ APK 内置 `runtime-manifest.json`，示例：
 ```json
 {
   "schemaVersion": 1,
-  "runtimeRevision": 1,
+  "runtimeRevision": 3,
   "architecture": "arm64-v8a",
   "ubuntuVersion": "24.04.3",
   "nodeVersion": "24.18.1",
-  "openclawVersion": "2026.3.23",
-  "archive": "openclaw-runtime-2026.3.23-arm64.tar.zst",
+  "openclawVersion": "2026.12.21",
+  "archive": "openclaw-runtime-2026.12.21-arm64.tar.gz",
   "archiveSha256": "待构建时生成",
   "minimumFreeSpaceBytes": 1073741824,
   "createdAt": "待构建时生成"
@@ -333,7 +333,7 @@ files/
 node --version 返回清单中的兼容版本
 npm --version 可执行
 /usr/local/bin/openclaw 存在
-openclaw --version 返回 2026.3.23
+openclaw --version 返回 2026.12.21
 Bionic Bypass 文件存在
 OpenClaw 最小配置可解析
 Gateway 可以启动并响应健康检查
@@ -400,7 +400,7 @@ Node.js、PRoot loader 和相关原生库必须分别验证。若无法提供一
 
 ### 15.1 首次版本
 
-APK 默认内置 OpenClaw `2026.3.23`，并在版本选择中标记为推荐稳定版本。
+APK 默认内置 OpenClaw `2026.12.21`，并在版本选择中标记为推荐稳定版本。
 
 ### 15.2 后续 OpenClaw 升级
 
@@ -420,7 +420,7 @@ APK 默认内置 OpenClaw `2026.3.23`，并在版本选择中标记为推荐稳�
 设置或恢复页面提供：
 
 ```text
-恢复 APK 内置的 OpenClaw 2026.3.23
+恢复 APK 内置的 OpenClaw 2026.12.21
 ```
 
 恢复操作只替换可重建运行文件，不删除用户数据。执行前必须建立恢复事务，并在失败时回滚。
@@ -487,7 +487,7 @@ App 更新后按以下规则处理：
   ↓
 安装并验证 Node.js
   ↓
-安装 OpenClaw 2026.3.23
+安装 OpenClaw 2026.12.21
   ↓
 安装兼容脚本与 wrapper
   ↓
@@ -543,7 +543,7 @@ UserDataLayoutService
 
 ### 阶段一：运行环境镜像原型
 
-- 制作包含 Ubuntu、Node.js 和 OpenClaw `2026.3.23` 的完整 ARM64 RootFS。
+- 制作包含 Ubuntu、Node.js 和 OpenClaw `2026.12.21` 的完整 ARM64 RootFS。
 - 清理缓存与敏感数据。
 - 生成清单和 SHA-256。
 - 在模拟器与至少两台 ARM64 真机手动解压并验证。
@@ -652,7 +652,7 @@ UserDataLayoutService
 - 飞行模式下完成首次初始化。
 - 首次初始化不下载 Ubuntu、Node.js 或 OpenClaw。
 - 首次初始化不执行完整 `npm install`。
-- 默认 OpenClaw 版本为 `2026.3.23`。
+- 默认 OpenClaw 版本为 `2026.12.21`。
 - 初始化成功后直接进入首页。
 - 用户可以在首页配置 AI 提供商。
 - 初始化中断后可以安全重试。
@@ -669,7 +669,7 @@ UserDataLayoutService
 
 1. 默认发布带完整运行环境的 ARM64 完整版 APK。
 2. APK 内置一个完整预构建 RootFS，而不是三个独立且内容重叠的安装包。
-3. 预构建 RootFS 默认包含 OpenClaw `2026.3.23`。
+3. 预构建 RootFS 默认包含 OpenClaw `2026.12.21`。
 4. 手机首次启动只执行校验、解压、设备配置和运行验证。
 5. 用户只看到欢迎协议、通用初始化进度和完成页面。
 6. 部署采用 staging、事务、原子切换和失败回滚。

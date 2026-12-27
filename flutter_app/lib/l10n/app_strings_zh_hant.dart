@@ -172,10 +172,10 @@ const Map<String, String> appStringsZhHant = {
   'openClawVersionLatest': '最新',
   'openClawVersionUnverified': '未驗證',
   'openClawVersionUnverifiedWarning':
-      '此版本未經過本應用驗證，尤其是 2026.8 之後的新版本可能變更設定結構或鎖定機制，在 proot 環境下可能無法啟動。建議優先選擇已驗證版本，並先備份資料。',
+      '此版本未經過本應用驗證，未驗證的新版本可能變更設定結構或鎖定機制，在 proot 環境下可能無法啟動。建議優先選擇已驗證版本，並先備份資料。',
   'gatewayRestoreBundledVersion': '恢復內建版本',
   'gatewayRestoringBundledVersion': '正在恢復內建版本',
-  'gatewayRestoreBundledConfirmTitle': '恢復 APK 內建的 3.23？',
+  'gatewayRestoreBundledConfirmTitle': '恢復 APK 內建的 {version}？',
   'gatewayRestoreBundledConfirmBody':
       '目前版本：{current}（{currentChannel}）\n目標版本：{selected}（{selectedChannel}）\n\n將直接讀取 APK 內建檔案，不會連網下載或執行 npm install。現有設定、Agents、Workspace、Memory 和技能都會保留。確認繼續嗎？',
   'openClawNodeRuntimeUnsupported':

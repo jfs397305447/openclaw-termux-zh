@@ -91,8 +91,13 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
           )
           .toList(growable: false);
       final preferredVersion = _selectedRelease?.version;
+      String? installedVersion;
+      try {
+        installedVersion = await _versionService.readInstalledVersion();
+      } catch (_) {}
       final selectedRelease =
           _findReleaseByVersion(availableReleases, preferredVersion) ??
+              _findReleaseByVersion(availableReleases, installedVersion) ??
               catalog.stableRelease;
 
       if (!mounted) return;

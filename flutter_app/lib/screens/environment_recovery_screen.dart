@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/environment_recovery.dart';
-import '../services/environment_recovery_service.dart';
+import '../models/openclaw_version_policy.dart';
 import '../services/bootstrap_service.dart';
+import '../services/bundled_runtime_service.dart';
+import '../services/environment_recovery_service.dart';
 import '../widgets/state_lock_repair_action.dart';
 import 'backup_manager_screen.dart';
 import 'dashboard_screen.dart';
@@ -25,8 +27,25 @@ class EnvironmentRecoveryScreen extends StatefulWidget {
 class _EnvironmentRecoveryScreenState extends State<EnvironmentRecoveryScreen> {
   final _service = EnvironmentRecoveryService();
   late EnvironmentAssessment _assessment = widget.assessment;
+  String _bundledOpenClawVersion = OpenClawReleasePolicy.stableVersion;
   bool _busy = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBundledVersion();
+  }
+
+  Future<void> _loadBundledVersion() async {
+    try {
+      final manifest = await BundledRuntimeService().loadManifest();
+      if (!mounted || manifest.openclawVersion.trim().isEmpty) return;
+      setState(() {
+        _bundledOpenClawVersion = manifest.openclawVersion.trim();
+      });
+    } catch (_) {}
+  }
 
   bool get _isZh =>
       Localizations.localeOf(context).languageCode.toLowerCase() == 'zh';
@@ -211,8 +230,8 @@ class _EnvironmentRecoveryScreenState extends State<EnvironmentRecoveryScreen> {
               icon: const Icon(Icons.restore_rounded),
               label: Text(
                 zh
-                    ? '恢复 APK 内置的 OpenClaw 2026.3.23'
-                    : 'Restore bundled OpenClaw 2026.3.23',
+                    ? '恢复 APK 内置的 OpenClaw $_bundledOpenClawVersion'
+                    : 'Restore bundled OpenClaw $_bundledOpenClawVersion',
               ),
             ),
             const SizedBox(height: 10),

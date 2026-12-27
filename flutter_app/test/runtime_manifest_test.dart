@@ -9,12 +9,12 @@ import 'package:openclaw/services/bundled_runtime_service.dart';
 void main() {
   final valid = <String, dynamic>{
     'schemaVersion': 1,
-    'runtimeRevision': 2,
+    'runtimeRevision': 3,
     'architecture': 'arm64-v8a',
     'ubuntuVersion': '24.04.3',
     'nodeVersion': '24.24.0',
-    'openclawVersion': '2026.3.23',
-    'archive': 'openclaw-runtime-2026.3.23-arm64.tar.gz',
+    'openclawVersion': '2026.12.21',
+    'archive': 'openclaw-runtime-2026.12.21-arm64.tar.gz',
     'archiveSha256': 'a' * 64,
     'minimumFreeSpaceBytes': 1073741824,
     'createdAt': '2026-08-01T00:00:00Z',
@@ -22,10 +22,10 @@ void main() {
 
   test('parses a complete ARM64 runtime manifest', () {
     final manifest = RuntimeManifest.fromJson(valid);
-    expect(manifest.runtimeRevision, 2);
+    expect(manifest.runtimeRevision, 3);
     expect(manifest.architecture, 'arm64-v8a');
     expect(manifest.nodeVersion, '24.24.0');
-    expect(manifest.openclawVersion, '2026.3.23');
+    expect(manifest.openclawVersion, '2026.12.21');
   });
 
   test('rejects missing, incompatible and unsafe fields', () {
@@ -76,13 +76,13 @@ void main() {
 
     expect(await service.isUpgradeRequired(temp.path), isFalse);
     File('${runtimeDir.path}/current.json').writeAsStringSync(jsonEncode({
-      'runtimeRevision': 2,
+      'runtimeRevision': 3,
       'architecture': 'arm64-v8a',
       'archiveSha256': 'a' * 64,
     }));
     expect(await service.isUpgradeRequired(temp.path), isFalse);
     File('${runtimeDir.path}/current.json').writeAsStringSync(jsonEncode({
-      'runtimeRevision': 1,
+      'runtimeRevision': 2,
       'architecture': 'arm64-v8a',
       'archiveSha256': 'a' * 64,
     }));
