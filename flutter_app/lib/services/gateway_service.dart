@@ -109,6 +109,17 @@ class GatewayService {
       return '$timestamp [WARN] Model pricing bootstrap timed out; the gateway can continue running.';
     }
 
+    // Older native builds prefixed every stderr line with [ERR]; keep verbose
+    // OpenClaw startup trace lines informational instead of error-colored.
+    const legacyErrPrefix = '[ERR] ';
+    if (trimmedBody.startsWith(legacyErrPrefix)) {
+      final inner = trimmedBody.substring(legacyErrPrefix.length).trim();
+      if (inner.startsWith('[gateway] startup phase:') ||
+          inner.startsWith('[gateway] startup trace:')) {
+        return '$timestamp [INFO] $inner';
+      }
+    }
+
     return null;
   }
 

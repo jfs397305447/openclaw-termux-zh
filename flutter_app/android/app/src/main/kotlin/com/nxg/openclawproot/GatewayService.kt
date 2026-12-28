@@ -375,7 +375,7 @@ class GatewayService : Service() {
                             }
                             if (currentRestartCount == 0 ||
                                 (!l.contains("proot warning") && !l.contains("can't sanitize"))) {
-                                emitLog("[ERR] $l")
+                                emitLog("${GatewayLogClassifier.stderrLevelPrefix(l)} $l")
                             }
                         }
                     } catch (_: Exception) {}
