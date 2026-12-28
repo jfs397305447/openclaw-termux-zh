@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "runtimeRevision": 2,
+  "runtimeRevision": 3,
   "architecture": "arm64-v8a",
   "ubuntuVersion": "24.04.3",
   "nodeVersion": "24.24.0",
-  "openclawVersion": "2026.3.23",
-  "archive": "openclaw-runtime-2026.3.23-arm64.tar.gz",
-  "archiveSha256": "2fa5e892ade8c93b7daf3179398c119db980d6be28631edb7ea79a3fda28f62f",
+  "openclawVersion": "2026.12.21",
+  "archive": "openclaw-runtime-2026.12.21-arm64.tar.gz",
+  "archiveSha256": "d633eb64ae94950d7925bccd8beb661b8db3bfbc33b40e899e4135d6485747e2",
   "minimumFreeSpaceBytes": 1073741824,
-  "createdAt": "2026-12-27T13:25:36Z"
+  "createdAt": "2026-12-27T16:37:28Z"
 }
