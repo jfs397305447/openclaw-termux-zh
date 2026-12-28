@@ -60,6 +60,12 @@ class MainActivity : FlutterActivity() {
     private var pendingWorkspaceBackupOpenClawVersion: String? = null
     private var pendingApkInstallResult: MethodChannel.Result? = null
     private var pendingApkInstallPath: String? = null
+    private lateinit var rootfsFileTransferManager: RootfsFileTransferManager
+    private var rootfsTransferResult: MethodChannel.Result? = null
+    private var pendingRootfsTransferAction: String? = null
+    private var pendingRootfsTransferGuestPath: String? = null
+    private var pendingRootfsTransferSuggestedName: String? = null
+    private var pendingRootfsTransferOverwrite: Boolean = false
     private var setupDone = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -70,6 +76,7 @@ class MainActivity : FlutterActivity() {
 
         bootstrapManager = BootstrapManager(applicationContext, filesDir, nativeLibDir)
         processManager = ProcessManager(filesDir, nativeLibDir)
+        rootfsFileTransferManager = RootfsFileTransferManager("$filesDir/rootfs/ubuntu")
         processManager.installLogEmitter = { line ->
             runOnUiThread {
                 setupLogSink?.success(line)
@@ -740,6 +747,258 @@ class MainActivity : FlutterActivity() {
                         result.error("INVALID_ARGS", "path required", null)
                     }
                 }
+                "listRootfsDirectory" -> {
+                    val guestPath = call.argument<String>("guestPath")
+                    if (guestPath.isNullOrBlank()) {
+                        result.error("INVALID_ARGS", "guestPath required", null)
+                    } else {
+                        Thread {
+                            try {
+                                val listing = rootfsFileTransferManager.listDirectory(guestPath)
+                                runOnUiThread { result.success(listing) }
+                            } catch (e: Exception) {
+                                runOnUiThread {
+                                    result.error(
+                                        "ROOTFS_FILE_TRANSFER_ERROR",
+                                        e.message ?: "无法读取目录",
+                                        null
+                                    )
+                                }
+                            }
+                        }.start()
+                    }
+                }
+                "exportRootfsFile" -> {
+                    val guestPath = call.argument<String>("guestPath")
+                    val suggestedName = call.argument<String>("suggestedName")?.trim()
+                    if (guestPath.isNullOrBlank() || suggestedName.isNullOrEmpty()) {
+                        result.error(
+                            "INVALID_ARGS",
+                            "guestPath and suggestedName required",
+                            null
+                        )
+                    } else {
+                        try {
+                            validateRootfsTransferPath(guestPath, directory = false)
+                            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "*/*"
+                                putExtra(Intent.EXTRA_TITLE, suggestedName)
+                            }
+                            launchRootfsTransferPicker(
+                                result = result,
+                                action = "exportFile",
+                                guestPath = guestPath,
+                                suggestedName = suggestedName,
+                                overwrite = false,
+                                intent = intent,
+                                requestCode = ROOTFS_EXPORT_FILE_REQUEST
+                            )
+                        } catch (e: Exception) {
+                            result.error("ROOTFS_FILE_TRANSFER_ERROR", e.message, null)
+                        }
+                    }
+                }
+                "exportRootfsFolderZip" -> {
+                    val guestPath = call.argument<String>("guestPath")
+                    val suggestedName = call.argument<String>("suggestedName")?.trim()
+                    if (guestPath.isNullOrBlank() || suggestedName.isNullOrEmpty()) {
+                        result.error(
+                            "INVALID_ARGS",
+                            "guestPath and suggestedName required",
+                            null
+                        )
+                    } else {
+                        try {
+                            validateRootfsTransferPath(guestPath, directory = true)
+                            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "application/zip"
+                                putExtra(Intent.EXTRA_TITLE, suggestedName)
+                            }
+                            launchRootfsTransferPicker(
+                                result = result,
+                                action = "exportFolderZip",
+                                guestPath = guestPath,
+                                suggestedName = suggestedName,
+                                overwrite = false,
+                                intent = intent,
+                                requestCode = ROOTFS_EXPORT_FOLDER_REQUEST
+                            )
+                        } catch (e: Exception) {
+                            result.error("ROOTFS_FILE_TRANSFER_ERROR", e.message, null)
+                        }
+                    }
+                }
+                "importRootfsFiles" -> {
+                    val guestDir = call.argument<String>("guestDir")
+                    val overwrite = call.argument<Boolean>("overwrite") == true
+                    if (guestDir.isNullOrBlank()) {
+                        result.error("INVALID_ARGS", "guestDir required", null)
+                    } else {
+                        try {
+                            validateRootfsTransferPath(guestDir, directory = true)
+                            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "*/*"
+                                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                            }
+                            launchRootfsTransferPicker(
+                                result = result,
+                                action = "importFiles",
+                                guestPath = guestDir,
+                                suggestedName = null,
+                                overwrite = overwrite,
+                                intent = intent,
+                                requestCode = ROOTFS_IMPORT_FILES_REQUEST
+                            )
+                        } catch (e: Exception) {
+                            result.error("ROOTFS_FILE_TRANSFER_ERROR", e.message, null)
+                        }
+                    }
+                }
+                "importRootfsFolder" -> {
+                    val guestDir = call.argument<String>("guestDir")
+                    val overwrite = call.argument<Boolean>("overwrite") == true
+                    if (guestDir.isNullOrBlank()) {
+                        result.error("INVALID_ARGS", "guestDir required", null)
+                    } else {
+                        try {
+                            validateRootfsTransferPath(guestDir, directory = true)
+                            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            launchRootfsTransferPicker(
+                                result = result,
+                                action = "importFolder",
+                                guestPath = guestDir,
+                                suggestedName = null,
+                                overwrite = overwrite,
+                                intent = intent,
+                                requestCode = ROOTFS_IMPORT_FOLDER_REQUEST
+                            )
+                        } catch (e: Exception) {
+                            result.error("ROOTFS_FILE_TRANSFER_ERROR", e.message, null)
+                        }
+                    }
+                }
+                "importRootfsZip" -> {
+                    val guestDir = call.argument<String>("guestDir")
+                    val overwrite = call.argument<Boolean>("overwrite") == true
+                    if (guestDir.isNullOrBlank()) {
+                        result.error("INVALID_ARGS", "guestDir required", null)
+                    } else {
+                        try {
+                            validateRootfsTransferPath(guestDir, directory = true)
+                            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "*/*"
+                                putExtra(
+                                    Intent.EXTRA_MIME_TYPES,
+                                    arrayOf(
+                                        "application/zip",
+                                        "application/x-zip-compressed",
+                                        "application/octet-stream"
+                                    )
+                                )
+                            }
+                            launchRootfsTransferPicker(
+                                result = result,
+                                action = "importZip",
+                                guestPath = guestDir,
+                                suggestedName = null,
+                                overwrite = overwrite,
+                                intent = intent,
+                                requestCode = ROOTFS_IMPORT_ZIP_REQUEST
+                            )
+                        } catch (e: Exception) {
+                            result.error("ROOTFS_FILE_TRANSFER_ERROR", e.message, null)
+                        }
+                    }
+                }
+                "deleteRootfsPath" -> {
+                    val guestPath = call.argument<String>("guestPath")
+                    if (guestPath.isNullOrBlank()) {
+                        result.error("INVALID_ARGS", "guestPath required", null)
+                    } else {
+                        Thread {
+                            try {
+                                val deleted = rootfsFileTransferManager.deletePath(guestPath)
+                                runOnUiThread { result.success(deleted) }
+                            } catch (e: Exception) {
+                                runOnUiThread {
+                                    result.error(
+                                        "ROOTFS_FILE_TRANSFER_ERROR",
+                                        e.message ?: "删除失败",
+                                        null
+                                    )
+                                }
+                            }
+                        }.start()
+                    }
+                }
+                "moveRootfsPath" -> {
+                    val guestPath = call.argument<String>("guestPath")
+                    val targetGuestDir = call.argument<String>("targetGuestDir")
+                    val overwrite = call.argument<Boolean>("overwrite") == true
+                    if (guestPath.isNullOrBlank() || targetGuestDir.isNullOrBlank()) {
+                        result.error(
+                            "INVALID_ARGS",
+                            "guestPath and targetGuestDir required",
+                            null
+                        )
+                    } else {
+                        Thread {
+                            try {
+                                val moved = rootfsFileTransferManager.movePath(
+                                    guestPath,
+                                    targetGuestDir,
+                                    overwrite
+                                )
+                                runOnUiThread { result.success(moved) }
+                            } catch (e: Exception) {
+                                runOnUiThread {
+                                    result.error(
+                                        "ROOTFS_FILE_TRANSFER_ERROR",
+                                        e.message ?: "移动失败",
+                                        null
+                                    )
+                                }
+                            }
+                        }.start()
+                    }
+                }
+                "copyRootfsPath" -> {
+                    val guestPath = call.argument<String>("guestPath")
+                    val targetGuestDir = call.argument<String>("targetGuestDir")
+                    val overwrite = call.argument<Boolean>("overwrite") == true
+                    if (guestPath.isNullOrBlank() || targetGuestDir.isNullOrBlank()) {
+                        result.error(
+                            "INVALID_ARGS",
+                            "guestPath and targetGuestDir required",
+                            null
+                        )
+                    } else {
+                        Thread {
+                            try {
+                                val copied = rootfsFileTransferManager.copyPath(
+                                    guestPath,
+                                    targetGuestDir,
+                                    overwrite
+                                )
+                                runOnUiThread { result.success(copied) }
+                            } catch (e: Exception) {
+                                runOnUiThread {
+                                    result.error(
+                                        "ROOTFS_FILE_TRANSFER_ERROR",
+                                        e.message ?: "复制失败",
+                                        null
+                                    )
+                                }
+                            }
+                        }.start()
+                    }
+                }
                 "restoreBundledOpenClawPackage" -> {
                     val assetPath = call.argument<String>("assetPath")
                     if (!assetPath.isNullOrBlank()) {
@@ -1255,6 +1514,10 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode in ROOTFS_EXPORT_FILE_REQUEST..ROOTFS_IMPORT_ZIP_REQUEST) {
+            handleRootfsTransferResult(requestCode, resultCode, data)
+            return
+        }
         if (requestCode == INSTALL_UNKNOWN_APP_SOURCES_REQUEST) {
             val pendingResult = pendingApkInstallResult
             val pendingPath = pendingApkInstallPath
@@ -1517,6 +1780,183 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun validateRootfsTransferPath(guestPath: String, directory: Boolean) {
+        val target = rootfsFileTransferManager.resolveGuestPath(guestPath)
+        if (directory) {
+            if (!target.exists() || !target.isDirectory) {
+                throw IllegalArgumentException("目录不存在: $guestPath")
+            }
+        } else {
+            if (!target.exists() || !target.isFile) {
+                throw IllegalArgumentException("文件不存在: $guestPath")
+            }
+        }
+    }
+
+    private fun launchRootfsTransferPicker(
+        result: MethodChannel.Result,
+        action: String,
+        guestPath: String,
+        suggestedName: String?,
+        overwrite: Boolean,
+        intent: Intent,
+        requestCode: Int,
+    ) {
+        if (rootfsTransferResult != null) {
+            result.error(
+                "ROOTFS_TRANSFER_BUSY",
+                "Another file transfer picker is already open",
+                null
+            )
+            return
+        }
+        rootfsTransferResult = result
+        pendingRootfsTransferAction = action
+        pendingRootfsTransferGuestPath = guestPath
+        pendingRootfsTransferSuggestedName = suggestedName
+        pendingRootfsTransferOverwrite = overwrite
+        try {
+            startActivityForResult(intent, requestCode)
+        } catch (e: Exception) {
+            rootfsTransferResult = null
+            pendingRootfsTransferAction = null
+            pendingRootfsTransferGuestPath = null
+            pendingRootfsTransferSuggestedName = null
+            pendingRootfsTransferOverwrite = false
+            result.error("ROOTFS_TRANSFER_PICKER_ERROR", e.message, null)
+        }
+    }
+
+    private fun handleRootfsTransferResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?,
+    ) {
+        val pendingResult = rootfsTransferResult
+        val action = pendingRootfsTransferAction
+        val guestPath = pendingRootfsTransferGuestPath
+        val suggestedName = pendingRootfsTransferSuggestedName
+        val overwrite = pendingRootfsTransferOverwrite
+        rootfsTransferResult = null
+        pendingRootfsTransferAction = null
+        pendingRootfsTransferGuestPath = null
+        pendingRootfsTransferSuggestedName = null
+        pendingRootfsTransferOverwrite = false
+
+        if (pendingResult == null || action == null || guestPath == null) {
+            return
+        }
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            pendingResult.success(null)
+            return
+        }
+        val uri = data.data
+        if (requestCode != ROOTFS_IMPORT_FILES_REQUEST && uri == null) {
+            pendingResult.success(null)
+            return
+        }
+
+        Thread {
+            try {
+                val resultMap: Map<String, Any> = when (requestCode) {
+                    ROOTFS_EXPORT_FILE_REQUEST -> {
+                        val outputUri = uri!!
+                        val stats = contentResolver.openOutputStream(outputUri, "w")?.use {
+                            output -> rootfsFileTransferManager.exportFile(guestPath, output)
+                        } ?: throw IllegalStateException("无法打开目标文件")
+                        mapOf(
+                            "name" to queryDisplayName(outputUri, suggestedName ?: "export"),
+                            "uri" to outputUri.toString(),
+                            "size" to (stats["size"] ?: 0L)
+                        )
+                    }
+                    ROOTFS_EXPORT_FOLDER_REQUEST -> {
+                        val outputUri = uri!!
+                        val stats = contentResolver.openOutputStream(outputUri, "w")?.use {
+                            output -> rootfsFileTransferManager.exportDirectoryZip(guestPath, output)
+                        } ?: throw IllegalStateException("无法打开目标文件")
+                        mapOf(
+                            "name" to queryDisplayName(
+                                outputUri,
+                                suggestedName ?: "folder.zip"
+                            ),
+                            "uri" to outputUri.toString(),
+                            "files" to (stats["files"] ?: 0),
+                            "bytes" to (stats["bytes"] ?: 0L)
+                        )
+                    }
+                    ROOTFS_IMPORT_FILES_REQUEST -> {
+                        val uris = ArrayList<Uri>()
+                        val clip = data.clipData
+                        if (clip != null) {
+                            for (index in 0 until clip.itemCount) {
+                                uris.add(clip.getItemAt(index).uri)
+                            }
+                        } else {
+                            data.data?.let { uris.add(it) }
+                        }
+                        if (uris.isEmpty()) {
+                            throw IllegalStateException("未选择文件")
+                        }
+                        val imported = ArrayList<Map<String, Any>>()
+                        for (fileUri in uris) {
+                            val fallback = fileUri.lastPathSegment
+                                ?.substringAfterLast('/')
+                                ?.ifBlank { "imported-file" }
+                                ?: "imported-file"
+                            val displayName = queryDisplayName(fileUri, fallback)
+                            val input = contentResolver.openInputStream(fileUri)
+                                ?: throw IllegalStateException("无法读取文件: $displayName")
+                            imported.add(
+                                rootfsFileTransferManager.importStream(
+                                    input,
+                                    displayName,
+                                    guestPath,
+                                    overwrite
+                                )
+                            )
+                        }
+                        mapOf(
+                            "imported" to imported,
+                            "count" to imported.size
+                        )
+                    }
+                    ROOTFS_IMPORT_FOLDER_REQUEST -> {
+                        val treeUri = uri!!
+                        rootfsFileTransferManager.importDocumentTree(
+                            contentResolver,
+                            treeUri,
+                            guestPath,
+                            overwrite
+                        )
+                    }
+                    ROOTFS_IMPORT_ZIP_REQUEST -> {
+                        val zipUri = uri!!
+                        val archiveName = queryDisplayName(zipUri, "archive.zip")
+                        val input = contentResolver.openInputStream(zipUri)
+                            ?: throw IllegalStateException("无法读取 ZIP 文件")
+                        val stats = rootfsFileTransferManager.importZip(
+                            input,
+                            guestPath,
+                            overwrite
+                        )
+                        stats + mapOf("name" to archiveName)
+                    }
+                    else -> throw IllegalStateException("Unknown transfer request")
+                }
+                runOnUiThread { pendingResult.success(resultMap) }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    pendingResult.error(
+                        "ROOTFS_FILE_TRANSFER_ERROR",
+                        e.message ?: "文件传输失败",
+                        null
+                    )
+                }
+            }
+        }.start()
+    }
+
     private fun copyUriToCache(uri: Uri, fileName: String): File {
         val sanitizedName = sanitizeDocumentFileName(fileName)
         val cacheFile = File(
@@ -1585,5 +2025,10 @@ class MainActivity : FlutterActivity() {
         const val BACKUP_PICK_REQUEST = 1007
         const val WORKSPACE_BACKUP_SAVE_REQUEST = 1008
         const val BOOTSTRAP_ARCHIVE_PICK_REQUEST = 1009
+        const val ROOTFS_EXPORT_FILE_REQUEST = 1010
+        const val ROOTFS_EXPORT_FOLDER_REQUEST = 1011
+        const val ROOTFS_IMPORT_FILES_REQUEST = 1012
+        const val ROOTFS_IMPORT_FOLDER_REQUEST = 1013
+        const val ROOTFS_IMPORT_ZIP_REQUEST = 1014
     }
 }

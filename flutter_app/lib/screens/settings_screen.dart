@@ -16,6 +16,7 @@ import '../services/update_service.dart';
 import '../widgets/state_lock_repair_action.dart';
 import 'backup_manager_screen.dart';
 import 'node_screen.dart';
+import 'rootfs_file_transfer_screen.dart';
 import 'setup_wizard_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -400,6 +401,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => const BackupManagerScreen(),
+                    ),
+                  ),
+                ),
+                ListTile(
+                  title: Text(l10n.t('rootfsTransferTitle')),
+                  subtitle: Text(l10n.t('rootfsTransferSubtitle')),
+                  leading: const Icon(Icons.swap_horiz_rounded),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const RootfsFileTransferScreen(),
                     ),
                   ),
                 ),

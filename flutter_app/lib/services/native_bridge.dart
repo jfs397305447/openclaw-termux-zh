@@ -278,6 +278,108 @@ class NativeBridge {
     );
   }
 
+  static Future<Map<String, dynamic>> listRootfsDirectory(
+    String guestPath,
+  ) async {
+    final result = await _channel.invokeMethod('listRootfsDirectory', {
+      'guestPath': guestPath,
+    });
+    return Map<String, dynamic>.from(result);
+  }
+
+  static Future<Map<String, dynamic>?> exportRootfsFile({
+    required String guestPath,
+    required String suggestedName,
+  }) async {
+    final result = await _channel.invokeMethod('exportRootfsFile', {
+      'guestPath': guestPath,
+      'suggestedName': suggestedName,
+    });
+    if (result == null) return null;
+    return Map<String, dynamic>.from(result);
+  }
+
+  static Future<Map<String, dynamic>?> exportRootfsFolderZip({
+    required String guestPath,
+    required String suggestedName,
+  }) async {
+    final result = await _channel.invokeMethod('exportRootfsFolderZip', {
+      'guestPath': guestPath,
+      'suggestedName': suggestedName,
+    });
+    if (result == null) return null;
+    return Map<String, dynamic>.from(result);
+  }
+
+  static Future<Map<String, dynamic>?> importRootfsFiles({
+    required String guestDir,
+    required bool overwrite,
+  }) async {
+    final result = await _channel.invokeMethod('importRootfsFiles', {
+      'guestDir': guestDir,
+      'overwrite': overwrite,
+    });
+    if (result == null) return null;
+    return Map<String, dynamic>.from(result);
+  }
+
+  static Future<Map<String, dynamic>?> importRootfsFolder({
+    required String guestDir,
+    required bool overwrite,
+  }) async {
+    final result = await _channel.invokeMethod('importRootfsFolder', {
+      'guestDir': guestDir,
+      'overwrite': overwrite,
+    });
+    if (result == null) return null;
+    return Map<String, dynamic>.from(result);
+  }
+
+  static Future<Map<String, dynamic>?> importRootfsZip({
+    required String guestDir,
+    required bool overwrite,
+  }) async {
+    final result = await _channel.invokeMethod('importRootfsZip', {
+      'guestDir': guestDir,
+      'overwrite': overwrite,
+    });
+    if (result == null) return null;
+    return Map<String, dynamic>.from(result);
+  }
+
+  static Future<Map<String, dynamic>> deleteRootfsPath(String guestPath) async {
+    final result = await _channel.invokeMethod('deleteRootfsPath', {
+      'guestPath': guestPath,
+    });
+    return Map<String, dynamic>.from(result);
+  }
+
+  static Future<Map<String, dynamic>> moveRootfsPath({
+    required String guestPath,
+    required String targetGuestDir,
+    required bool overwrite,
+  }) async {
+    final result = await _channel.invokeMethod('moveRootfsPath', {
+      'guestPath': guestPath,
+      'targetGuestDir': targetGuestDir,
+      'overwrite': overwrite,
+    });
+    return Map<String, dynamic>.from(result);
+  }
+
+  static Future<Map<String, dynamic>> copyRootfsPath({
+    required String guestPath,
+    required String targetGuestDir,
+    required bool overwrite,
+  }) async {
+    final result = await _channel.invokeMethod('copyRootfsPath', {
+      'guestPath': guestPath,
+      'targetGuestDir': targetGuestDir,
+      'overwrite': overwrite,
+    });
+    return Map<String, dynamic>.from(result);
+  }
+
   static Future<Map<String, dynamic>> beginOpenClawUpgrade({
     required String sourceVersion,
     required String targetVersion,
